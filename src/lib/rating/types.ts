@@ -21,7 +21,7 @@ export const SYNC_CATEGORY = 'pr_sync';
 
 // ---- קבוצות (לוחות הדירוג) ----
 
-export type GroupKey = 'knesset' | 'judges' | 'public_servants';
+export type GroupKey = 'knesset' | 'judges' | 'local_authorities' | 'public_servants';
 
 export interface Group {
     key: GroupKey;
@@ -70,6 +70,19 @@ export const GROUPS: Group[] = [
         positions: ['נשיא בית המשפט העליון', 'שופט עליון', 'שופט מחוזי', 'שופט שלום', 'רשם'],
         blurb: 'הרשות השופטת — הכרעות, זמני טיפול והגינות דיונית',
         tally: '750 שופטים',
+    },
+    {
+        key: 'local_authorities',
+        route: '/local-authorities',
+        title: 'רשויות מקומיות',
+        singular: 'נבחר רשות מקומית',
+        icon: '🏙️',
+        photo: '/images/groups/local-authorities.jpg',
+        photoAlt: 'בניין העירייה',
+        orgLabel: 'רשות מקומית',
+        positions: ['ראש עיר', 'ראש מועצה', 'סגן ראש עיר', 'חבר מועצה', 'מנכ"ל העירייה'],
+        blurb: 'ראשי ערים וחברי מועצה — שירות לתושב, תקציב ושקיפות',
+        tally: '257 רשויות',
     },
     // public_servants (עובדי ציבור) — הורד זמנית; להחזרה לשחזר את הרשומה מההיסטוריה
 ];
