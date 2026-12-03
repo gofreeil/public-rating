@@ -66,6 +66,9 @@ export const oauthEnabled = {
 export const { handle, signIn, signOut } = SvelteKitAuth({
     secret: AUTH_SECRET,
 
+    // שנה, מתחדש בביקור — ברירת המחדל (30 יום) מנתקת מי שהתחבר
+    session: { maxAge: 365 * 24 * 60 * 60, updateAge: 24 * 60 * 60 },
+
     providers: [
         ...(oauthEnabled.google
             ? [Google({ clientId: AUTH_GOOGLE_ID, clientSecret: AUTH_GOOGLE_SECRET })]
