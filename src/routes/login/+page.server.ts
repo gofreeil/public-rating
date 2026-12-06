@@ -5,6 +5,20 @@ import { oauthEnabled } from '../../auth';
 import type { PageServerLoad, Actions } from './$types';
 import { SHARED_COOKIE, sharedCookieOptions } from '$lib/server/recovery';
 
+// מספר הוואטסאפ של אדמין הרשת (כפתור "נתקלת בבעיה?"): מקור אחד באתר הקהילה, עם גיבוי קבוע
+let supportWaCache: { at: number; wa: string } | null = null;
+async function fetchSupportWa(): Promise<string> {
+	if (supportWaCache && Date.now() - supportWaCache.at < 5 * 60_000) return supportWaCache.wa;
+	let wa = '972508750632';
+	try {
+		const r = await fetch('https://community.gofreeil.com/api/support-wa', { signal: AbortSignal.timeout(1500) });
+		const j = (await r.json()) as { wa?: string };
+		if (j?.wa && /^\d{11,13}$/.test(j.wa)) wa = j.wa;
+	} catch { /* נשאר הגיבוי */ }
+	supportWaCache = { at: Date.now(), wa };
+	return wa;
+}
+
 export const load: PageServerLoad = async (event) => {
     const session = await event.locals.auth();
 
@@ -25,7 +39,7 @@ export const load: PageServerLoad = async (event) => {
         } catch { /* Strapi לא זמין - מציגים את הדף הרגיל */ }
     }
 
-    return {
+    return { supportWa: await fetchSupportWa(),
         oauth: oauthEnabled,
         ssoName,
         redirectTo:  event.url.searchParams.get('redirect') ?? '/',
