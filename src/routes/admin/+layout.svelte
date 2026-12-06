@@ -49,6 +49,10 @@
                 class="cursor-pointer rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs font-bold text-gray-300 transition-colors hover:bg-white/10 hover:text-white"
             >↩ חזור</button>
             <a
+                href="https://gofreeil.com/contracts/public_rating"
+                class="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs font-bold text-gray-300 transition-colors hover:bg-white/10 hover:text-white"
+            >📜 ההסכם</a>
+            <a
                 href="/my-ratings#admin"
                 class="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs font-bold text-gray-300 transition-colors hover:bg-white/10 hover:text-white"
             >← לאזור האישי</a>
