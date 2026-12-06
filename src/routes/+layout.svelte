@@ -3,6 +3,7 @@
 	import "flag-icons/css/flag-icons.min.css";
 	import "$lib/i18n";
 	import Header from "$lib/components/Header.svelte";
+	import ViewAsUser from "$lib/components/ViewAsUser.svelte";
 	import NavBar from "$lib/components/rating/NavBar.svelte";
 	import MobileSponsored from "$lib/components/rating/MobileSponsored.svelte";
 	import RightAdBanner from "$lib/components/RightAdBanner.svelte";
@@ -65,6 +66,8 @@
 <MobileAdsDrawer currentUser={currentUser} layoutUser={data.layoutUser} />
 <MobileAdPopup />
 <div class="min-h-screen flex flex-col bg-[#0f172a]">
+	<!-- מתג "כניסה כמשתמש רגיל" למנהלים (צף בפינה) -->
+	<ViewAsUser admin={!!data.adminRole} />
 	<Header
 		currentUser={currentUser}
 		onLogout={handleLogout}

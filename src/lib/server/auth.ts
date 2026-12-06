@@ -8,6 +8,7 @@
 
 import type { Session } from '@auth/core/types';
 import { error } from '@sveltejs/kit';
+import { viewingAsUser } from './viewAs';
 
 type UserRole = 'user' | 'rating_admin' | 'super_admin';
 
@@ -16,12 +17,14 @@ const OWNER_EMAIL = 'yahavanter@gmail.com';
 
 /** האם המשתמש סופר-אדמין */
 export function isSuperAdmin(session: Session | null): boolean {
+    if (viewingAsUser()) return false; // מנהל/ת במצב "תצוגת משתמש רגיל"
     if (session?.user?.role === 'super_admin') return true;
     return (session?.user?.email ?? '').trim().toLowerCase() === OWNER_EMAIL;
 }
 
 /** האם למשתמש יש הרשאות אדמין כלשהן (אדמין האתר או מנהל ראשי) */
 export function isAdmin(session: Session | null): boolean {
+    if (viewingAsUser()) return false; // מנהל/ת במצב "תצוגת משתמש רגיל"
     if (isSuperAdmin(session)) return true;
     const role = session?.user?.role as string | undefined;
     // neighborhood_admin — ערך שנשמר ממינויים ישנים בפאנל הזה (לפני שהתפקיד
