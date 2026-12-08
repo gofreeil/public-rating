@@ -2,6 +2,7 @@
 	import "../app.css";
 	import "flag-icons/css/flag-icons.min.css";
 	import "$lib/i18n";
+	import ProfileQuickMenu from '$lib/components/ProfileQuickMenu.svelte';
 	import Header from "$lib/components/Header.svelte";
 	import ViewAsUser from "$lib/components/ViewAsUser.svelte";
 	import NavBar from "$lib/components/rating/NavBar.svelte";
@@ -68,6 +69,10 @@
 <div class="min-h-screen flex flex-col bg-[#0f172a]">
 	<!-- מתג "כניסה כמשתמש רגיל" למנהלים (צף בפינה) -->
 	<ViewAsUser admin={!!data.adminRole} />
+<ProfileQuickMenu selector='header a[href^="/my-ratings"]'
+	items={data.session?.user ? [{ href: '/my-ratings', icon: '⭐', label: 'הדירוגים שלי' }, { href: '/top-rated', icon: '🏆', label: 'המדורגים ביותר' }, { href: '/suggest', icon: '➕', label: 'הצעה להוספה' }, { href: '/search', icon: '🔍', label: 'חיפוש' }] : []}
+	adminItems={[{ href: '/my-ratings#admin', icon: '🛡️', label: 'ניהול' }]} userToggle={{ admin: !!data.adminRole }}
+/>
 	<Header
 		currentUser={currentUser}
 		onLogout={handleLogout}
