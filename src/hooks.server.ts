@@ -1,3 +1,4 @@
+import { withGuestView } from '$lib/server/viewAs';
 import { handle as authHandle } from './auth';
 import { shareSessionHandle } from '$lib/server/sharedSession';
 import { ssoAutoAdopt } from '$lib/server/ssoAdopt';
@@ -83,7 +84,7 @@ const skipAuthWhenAnonymous: Handle = async ({ event, resolve }) => {
  * @auth/sveltekit עלול לזרוק - ואז כל הדפים מקבלים 500.
  * הפתרון: אם handle זורק, נמשיך ב-resolve רגיל (משתמש אנונימי).
  */
-export const handle: Handle = async ({ event, resolve }) => {
+const appHandle: Handle = async ({ event, resolve }) => {
     if (event.request.method === 'GET' && JUNK_PATH.test(event.url.pathname)) {
         return new Response('Not found', {
             status: 404,
@@ -104,3 +105,5 @@ export const handle: Handle = async ({ event, resolve }) => {
         return await resolve(event);
     }
 };
+
+export const handle: Handle = withGuestView(appHandle);

@@ -71,7 +71,7 @@
 	<ViewAsUser admin={!!data.adminRole} />
 <ProfileQuickMenu selector='header a[href^="/my-ratings"]'
 	items={data.session?.user ? [{ href: '/my-ratings', icon: '⭐', label: 'הדירוגים שלי' }, { href: '/top-rated', icon: '🏆', label: 'המדורגים ביותר' }, { href: '/suggest', icon: '➕', label: 'הצעה להוספה' }, { href: '/search', icon: '🔍', label: 'חיפוש' }] : []}
-	adminItems={[{ href: '/my-ratings#admin', icon: '🛡️', label: 'ניהול' }]} userToggle={{ admin: !!data.adminRole }}
+	adminItems={[{ href: '/my-ratings#admin', icon: '🛡️', label: 'ניהול' }]} userToggle={{ guest: true, admin: !!data.adminRole, superAdmin: data.adminRole === 'super_admin' }}
 />
 	<Header
 		currentUser={currentUser}
