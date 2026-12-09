@@ -3,6 +3,8 @@
     // ההיגיון בשרת (actions בדף הפרופיל); כאן תצוגה וטפסים בלבד.
     import { enhance } from '$app/forms';
     import BotFields from './BotFields.svelte';
+    import FormNote from '$lib/components/FormNote.svelte';
+    import { forgivingEnhance } from '$lib/formFeedback';
     import { withIntent } from '$lib/authIntent';
     import { absDate, isoDate, relDate } from '$lib/rating/time';
     import type { PublicInquiry } from '$lib/rating/types';
@@ -26,6 +28,51 @@
     let submitting = $state(false);
     /** מזהה הפנייה שטופס המענה הרשמי שלה פתוח */
     let replyingTo = $state<string | null>(null);
+
+    // משוב ליד הכפתור בכל טופס (שדה חסר / כשל שרת / תקלת רשת), במקום באנר בראש הדף. כשל לא
+    // קורא ל-update(), כך שמה שהוקלד נשאר (ראו $lib/formFeedback).
+    let inquiryNote = $state('');
+    let inquiryItems = $state<string[]>([]);
+    const inquireEnhance = forgivingEnhance({
+        feedbackId: 'inquiry-note',
+        labels: { inquiry_text: 'הפנייה' },
+        setNote: (message, items = []) => {
+            inquiryNote = message;
+            inquiryItems = items;
+        },
+        setBusy: (busy) => (submitting = busy),
+        isBusy: () => submitting,
+    });
+
+    // הצטרפות / מחיקה: כפתורים בשורה של כל פנייה — ההודעה מוצגת בכרטיס הפנייה שלה
+    let rowNote = $state<{ id: string; message: string } | null>(null);
+    let rowBusy = $state(false);
+    const rowEnhance = (id: string, confirmText?: string) =>
+        forgivingEnhance({
+            feedbackId: () => `inquiry-row-note-${id}`,
+            confirmText,
+            setNote: (message) => (rowNote = message ? { id, message } : null),
+            setBusy: (busy) => (rowBusy = busy),
+            isBusy: () => rowBusy,
+        });
+
+    // טופס המענה הרשמי (חשבון הדמות)
+    let replyNote = $state('');
+    let replyItems = $state<string[]>([]);
+    let replyBusy = $state(false);
+    const replyEnhance = forgivingEnhance({
+        feedbackId: () => `inquiry-reply-note-${replyingTo}`,
+        labels: { reply_text: 'המענה' },
+        setNote: (message, items = []) => {
+            replyNote = message;
+            replyItems = items;
+        },
+        setBusy: (busy) => (replyBusy = busy),
+        isBusy: () => replyBusy,
+        onSuccess: () => {
+            replyingTo = null;
+        },
+    });
 
     const answeredCount = $derived(inquiries.filter((i) => i.reply_text).length);
 
@@ -59,13 +106,8 @@
             method="POST"
             action="?/inquire"
             class="relative mt-3 flex flex-col gap-2"
-            use:enhance={() => {
-                submitting = true;
-                return async ({ update }) => {
-                    submitting = false;
-                    await update();
-                };
-            }}
+            novalidate
+            use:enhance={inquireEnhance}
         >
             <BotFields />
             <textarea
@@ -77,6 +119,7 @@
                 placeholder="מה תרצו לשאול או לבקש מ{officialName}? (פומבי)"
                 class="w-full rounded-xl border border-white/10 bg-[#1e293b] px-3 py-2 text-sm text-white placeholder-gray-500 transition-colors focus:border-purple-500 focus:outline-none"
             ></textarea>
+            <FormNote id="inquiry-note" message={inquiryNote} items={inquiryItems} class="" />
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <label class="flex cursor-pointer items-center gap-2 text-xs text-gray-400">
                     <input type="checkbox" name="anonymous" class="accent-purple-500" />
@@ -131,7 +174,7 @@
 
                     <div class="mt-2 flex flex-wrap items-center gap-2">
                         {#if loggedIn && !inq.mine}
-                            <form method="POST" action="?/join_inquiry" use:enhance>
+                            <form method="POST" action="?/join_inquiry" use:enhance={rowEnhance(inq.id)}>
                                 <input type="hidden" name="inquiry_id" value={inq.id} />
                                 <button
                                     type="submit"
@@ -159,10 +202,7 @@
                             <form
                                 method="POST"
                                 action="?/delete_inquiry"
-                                use:enhance={({ cancel }) => {
-                                    if (!confirm('למחוק את הפנייה?')) cancel();
-                                    return async ({ update }) => update();
-                                }}
+                                use:enhance={rowEnhance(inq.id, 'למחוק את הפנייה?')}
                             >
                                 <input type="hidden" name="inquiry_id" value={inq.id} />
                                 <button
@@ -172,6 +212,11 @@
                             </form>
                         {/if}
                     </div>
+                    <FormNote
+                        id="inquiry-row-note-{inq.id}"
+                        message={rowNote?.id === inq.id ? rowNote.message : ''}
+                        class="mt-2"
+                    />
 
                     <!-- מענה רשמי -->
                     {#if inq.reply_text}
@@ -196,12 +241,8 @@
                             method="POST"
                             action="?/reply_inquiry"
                             class="mt-2 flex flex-col gap-2"
-                            use:enhance={() => {
-                                return async ({ result, update }) => {
-                                    if (result.type === 'success') replyingTo = null;
-                                    await update();
-                                };
-                            }}
+                            novalidate
+                            use:enhance={replyEnhance}
                         >
                             <input type="hidden" name="inquiry_id" value={inq.id} />
                             <textarea
@@ -214,11 +255,13 @@
                                 placeholder="המענה הרשמי שלכם לפנייה (פומבי)"
                                 class="w-full rounded-xl border border-amber-400/30 bg-[#1e293b] px-3 py-2 text-sm text-white placeholder-gray-500 transition-colors focus:border-amber-400 focus:outline-none"
                             ></textarea>
+                            <FormNote id="inquiry-reply-note-{inq.id}" message={replyNote} items={replyItems} class="" />
                             <div class="flex gap-2">
                                 <button
                                     type="submit"
-                                    class="cursor-pointer rounded-xl border border-amber-400/40 bg-amber-500/15 px-4 py-1.5 text-xs font-bold text-amber-300 transition-colors hover:bg-amber-500/25"
-                                >פרסום המענה</button>
+                                    disabled={replyBusy}
+                                    class="cursor-pointer rounded-xl border border-amber-400/40 bg-amber-500/15 px-4 py-1.5 text-xs font-bold text-amber-300 transition-colors hover:bg-amber-500/25 disabled:cursor-not-allowed disabled:opacity-60"
+                                >{replyBusy ? 'שולח…' : 'פרסום המענה'}</button>
                                 <button
                                     type="button"
                                     onclick={() => (replyingTo = null)}

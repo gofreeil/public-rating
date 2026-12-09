@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { enhance } from '$lib/safeEnhance';
 	import { GROUPS, PROMISE_STATUSES, groupByKey, type GroupKey, type RatedOfficial } from '$lib/rating/types';
 	import { heMatches } from '$lib/rating/heSearch';
 	import { fmtScore } from '$lib/rating/aggregate';

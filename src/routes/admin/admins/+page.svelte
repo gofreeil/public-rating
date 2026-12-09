@@ -1,7 +1,7 @@
 <script lang="ts">
     // ניהול אדמינים (כמו בגמ"ח הארצי): חיפוש חי בין המשתמשים הרשומים
     // והוספה בלחיצה, ומתחת — רשימת האדמינים עם שינוי תפקיד והסרה.
-    import { enhance } from '$app/forms';
+    import { enhance } from '$lib/safeEnhance';
     import Seo from '$lib/components/rating/Seo.svelte';
     import type { ActionData, PageData } from './$types';
 

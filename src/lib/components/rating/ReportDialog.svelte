@@ -3,6 +3,8 @@
     // פתוח גם לאורח: מי שנפגע מתוכן אינו בהכרח משתמש רשום.
     import { enhance } from '$app/forms';
     import { REPORT_REASONS } from '$lib/rating/types';
+    import FormNote from '$lib/components/FormNote.svelte';
+    import { forgivingEnhance } from '$lib/formFeedback';
     import BotFields from './BotFields.svelte';
 
     let {
@@ -13,9 +15,30 @@
     let open = $state(false);
     let sending = $state(false);
     let done = $state(false);
-    let error = $state('');
+    let note = $state('');
+    let noteItems = $state<string[]>([]);
 
     const label = $derived(targetType === 'comment' ? 'התגובה' : 'הדירוג');
+
+    // משוב ליד הכפתור (שדה חסר / כשל שרת / תקלת רשת), ואימייל אופציונלי בפורמט מוזר לא חוסם
+    // שליחה (novalidate). בכוונה בלי update(): רענון הדף היה סוגר את הפאנל ומאבד את ההקשר.
+    const reportEnhance = forgivingEnhance({
+        feedbackId: () => `report-note-${targetId}`,
+        setNote: (message, items = []) => {
+            note = message;
+            noteItems = items;
+        },
+        setBusy: (busy) => (sending = busy),
+        isBusy: () => sending,
+        failureMessage: (d) => String(d?.reportError ?? 'שגיאה בשליחת הדיווח'),
+        onSuccess: ({ result }) => {
+            if (result.type === 'success' && result.data?.reportSuccess) {
+                done = true;
+                open = false;
+            }
+            return false;
+        },
+    });
 </script>
 
 {#if done}
@@ -36,22 +59,8 @@
         method="POST"
         action="?/report"
         class="relative mt-2 flex w-full basis-full flex-col gap-2 rounded-2xl border border-red-400/20 bg-red-500/[0.04] p-3"
-        use:enhance={() => {
-            sending = true;
-            error = '';
-            return async ({ result }) => {
-                sending = false;
-                if (result.type === 'success' && result.data?.reportSuccess) {
-                    done = true;
-                    open = false;
-                } else if (result.type === 'failure') {
-                    error = String(result.data?.reportError ?? 'שגיאה בשליחת הדיווח');
-                } else if (result.type === 'error') {
-                    error = 'שגיאה בשליחת הדיווח — נסו שוב';
-                }
-                // בכוונה בלי update(): רענון הדף היה סוגר את הפאנל ומאבד את ההקשר
-            };
-        }}
+        novalidate
+        use:enhance={reportEnhance}
     >
         <BotFields />
         <input type="hidden" name="target_id" value={targetId} />
@@ -92,11 +101,7 @@
             class="w-full rounded-xl border border-white/10 bg-slate-800/80 px-3 py-2 text-sm text-white placeholder-gray-500 focus:border-red-400/50 focus:outline-none"
         />
 
-        {#if error}
-            <p class="rounded-xl border border-red-400/30 bg-red-500/10 px-3 py-2 text-xs text-red-300">
-                {error}
-            </p>
-        {/if}
+        <FormNote id="report-note-{targetId}" message={note} items={noteItems} class="" />
 
         <div class="flex flex-wrap items-center gap-3">
             <button

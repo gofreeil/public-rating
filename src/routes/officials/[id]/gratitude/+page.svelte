@@ -5,6 +5,8 @@
     import Seo from '$lib/components/rating/Seo.svelte';
     import Avatar from '$lib/components/rating/Avatar.svelte';
     import BotFields from '$lib/components/rating/BotFields.svelte';
+    import FormNote from '$lib/components/FormNote.svelte';
+    import { forgivingEnhance } from '$lib/formFeedback';
     import type { PageData, ActionData } from './$types';
 
     let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -13,6 +15,34 @@
     const notes = $derived(data.notes);
 
     let sending = $state(false);
+
+    // משוב ליד הכפתור (מילה קצרה מדי / כשל שרת / תקלת רשת). כשל לא קורא ל-update():
+    // מה שהוקלד נשאר בטופס (ראו $lib/formFeedback).
+    let thankNote = $state('');
+    let thankItems = $state<string[]>([]);
+    const thankEnhance = forgivingEnhance({
+        feedbackId: 'gratitude-note',
+        labels: { text: 'המילה הטובה' },
+        setNote: (message, items = []) => {
+            thankNote = message;
+            thankItems = items;
+        },
+        setBusy: (busy) => (sending = busy),
+        isBusy: () => sending,
+        failureMessage: (d) => String(d?.gratitudeError ?? ''),
+    });
+
+    // מחיקת מילה טובה: ההודעה מוצגת בכרטיס שלה
+    let rowNote = $state<{ id: string; message: string } | null>(null);
+    let rowBusy = $state(false);
+    const deleteEnhance = (id: string) =>
+        forgivingEnhance({
+            feedbackId: () => `gratitude-row-note-${id}`,
+            setNote: (message) => (rowNote = message ? { id, message } : null),
+            setBusy: (busy) => (rowBusy = busy),
+            isBusy: () => rowBusy,
+            failureMessage: (d) => String(d?.gratitudeError ?? ''),
+        });
 
     // נקודת זמן אחת לכל הרשימה — לא Date.now() בתוך הרינדור
     const now = Date.now();
@@ -58,7 +88,7 @@
 
     <!-- טופס כתיבה -->
     <section class="rounded-2xl border border-white/10 bg-slate-800/80 p-4">
-        {#if form?.gratitudeSuccess}
+        {#if form?.gratitudeSuccess && !thankNote}
             <p
                 class="mb-3 rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-3 py-2 text-sm font-bold text-emerald-300"
             >
@@ -71,13 +101,8 @@
                 method="POST"
                 action="?/thank"
                 class="relative flex flex-col gap-2"
-                use:enhance={() => {
-                    sending = true;
-                    return async ({ update }) => {
-                        sending = false;
-                        await update();
-                    };
-                }}
+                novalidate
+                use:enhance={thankEnhance}
             >
                 <BotFields />
                 <label for="gratitude-text" class="text-sm font-bold text-white">
@@ -94,6 +119,7 @@
                     value={form?.values?.text ?? ''}
                     class="w-full resize-y rounded-xl border border-white/10 bg-[#1e293b] px-3 py-2 text-sm text-white placeholder-gray-500 transition-colors focus:border-emerald-400 focus:outline-none"
                 ></textarea>
+                <FormNote id="gratitude-note" message={thankNote} items={thankItems} class="" />
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <label class="flex cursor-pointer items-center gap-2 text-xs text-gray-400">
                         <input type="checkbox" name="anonymous" class="accent-emerald-500" />
@@ -138,7 +164,7 @@
                             {relDate(note.created_at, now)}
                         </time>
                         {#if note.mine || data.isAdmin}
-                            <form method="POST" action="?/delete_gratitude" class="mr-auto" use:enhance>
+                            <form method="POST" action="?/delete_gratitude" class="mr-auto" use:enhance={deleteEnhance(note.id)}>
                                 <input type="hidden" name="gratitude_id" value={note.id} />
                                 <button
                                     type="submit"
@@ -150,6 +176,11 @@
                     <p class="mt-1.5 text-sm leading-relaxed whitespace-pre-line text-gray-200">
                         {note.text}
                     </p>
+                    <FormNote
+                        id="gratitude-row-note-{note.id}"
+                        message={rowNote?.id === note.id ? rowNote.message : ''}
+                        class="mt-2"
+                    />
                 </article>
             {/each}
         </section>

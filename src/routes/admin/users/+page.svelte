@@ -1,7 +1,7 @@
 <script lang="ts">
     // רשימת המשתמשים (סופר-אדמין) — כמו בקהילה בשכונה: שם לחיץ לפרופיל
     // המלא, פרטי קשר ותאריך הרשמה בשורה אחת, תפקיד וחסימה מהשורה.
-    import { enhance } from '$app/forms';
+    import { enhance } from '$lib/safeEnhance';
     import { heMatches } from '$lib/rating/heSearch';
     import Seo from '$lib/components/rating/Seo.svelte';
     import type { ActionData, PageData } from './$types';

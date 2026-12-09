@@ -4,12 +4,33 @@
 	import { get } from 'svelte/store';
 	import { t, locale } from 'svelte-i18n';
 	import InAppBrowserNotice from '$lib/components/rating/InAppBrowserNotice.svelte';
+	import FormNote from '$lib/components/FormNote.svelte';
+	import { forgivingEnhance, showFeedback } from '$lib/formFeedback';
 
 	let { data, form } = $props();
 	let isLoading       = $state(false);
 	let loadingProvider = $state<'google' | 'facebook' | null>(null);
 	let showPassword    = $state(false);
 	let showConfirm     = $state(false);
+	// השדות נשארים כמו שהוקלדו גם אחרי כשל; האימייל עובר הלאה לדפי "התחברות" ו"שכחתי סיסמה"
+	// svelte-ignore state_referenced_locally
+	let usernameValue   = $state(form?.username ?? '');
+	// svelte-ignore state_referenced_locally
+	let emailValue      = $state(form?.email ?? data.prefillEmail ?? '');
+	// משוב ליד כפתור "הרשמה": ההודעה, רשימת שדות חסרים וקוד הכשל (קובע איזו פעולה מוצעת ליד ההודעה)
+	let note            = $state('');
+	let noteItems       = $state<string[]>([]);
+	let noteCode        = $state<string | null>(null);
+	// כשל בהרשמה עם Google/Facebook (תקלת רשת לפני ההפניה)
+	let oauthNote       = $state('');
+
+	const loginHref = $derived(
+		`/login?redirect=${encodeURIComponent(data.redirectTo || '/')}` +
+			(emailValue.includes('@') ? `&email=${encodeURIComponent(emailValue.trim())}` : '')
+	);
+	const forgotHref = $derived(
+		emailValue.includes('@') ? `/forgot-password?email=${encodeURIComponent(emailValue.trim())}` : '/forgot-password'
+	);
 
 	// מוסיף welcome=new ליעד — מפעיל את מסך "ברוכים המצטרפים" אחרי ההרשמה
 	function withWelcome(dest: string): string {
@@ -27,15 +48,49 @@
 	async function registerWith(provider: 'google' | 'facebook') {
 		isLoading = true;
 		loadingProvider = provider;
+		oauthNote = '';
 		try {
 			await signIn(provider, {
 				callbackUrl: withWelcome(data.redirectTo || '/'),
 			});
-		} catch {
+		} catch (e) {
+			console.error('[register] oauth signIn failed:', provider, e);
 			isLoading = false;
 			loadingProvider = null;
+			oauthNote = 'לא הצלחנו להתחיל את ההרשמה — בדקו חיבור לאינטרנט ונסו שוב.';
+			void showFeedback('register-oauth-feedback');
 		}
 	}
+
+	// הרשמה עם אימייל וסיסמה: בדיקת שדות החובה שלנו (novalidate), ההודעה ליד הכפתור,
+	// ותקלת רשת שלא מוחקת את מה שהוקלד (ראו $lib/formFeedback)
+	const focusField = (id: string) => document.getElementById(id)?.focus({ preventScroll: true });
+	const registerEnhance = forgivingEnhance({
+		feedbackId: 'register-feedback',
+		labels: { username: 'שם משתמש', email: 'אימייל', password: 'סיסמה', confirmPassword: 'אישור סיסמה' },
+		setNote: (message, items = []) => {
+			note = message;
+			noteItems = items;
+			if (!message && !items.length) noteCode = null;
+		},
+		setBusy: (busy) => (isLoading = busy),
+		isBusy: () => isLoading,
+		// "הסיסמאות לא תואמות" נתפס כאן, בלי הלוך-חזור לשרת (השרת בודק שוב)
+		check: (f) => {
+			const pw = (f.elements.namedItem('password') as HTMLInputElement | null)?.value ?? '';
+			const confirmEl = f.elements.namedItem('confirmPassword') as HTMLInputElement | null;
+			if (confirmEl && pw !== confirmEl.value) {
+				return { message: 'הסיסמאות אינן תואמות — הקלידו את אותה סיסמה בשני השדות.', field: confirmEl };
+			}
+		},
+		onFailure: (d) => {
+			const code = typeof d?.code === 'string' ? d.code : null;
+			noteCode = code;
+			if (code === 'bad_email') focusField('email');
+			else if (code === 'weak_password') focusField('password');
+			else if (code === 'mismatch') focusField('confirmPassword');
+		},
+	});
 
 	// כבר רשום באחד מאתרי "יוצאים לחירות"? מפנים לקהילה שקובעת את העוגייה
 	// המשותפת gofreeil-auth ומחזירה ל-callback שמקים סשן דרך ספק gofreeil-sso.
@@ -90,6 +145,8 @@
 						<p class="text-red-400 text-sm font-medium">{form.error}</p>
 					</div>
 				{/if}
+
+				<FormNote id="register-oauth-feedback" message={oauthNote} />
 
 				{#if data.oauth?.google}
 				<InAppBrowserNotice />
@@ -148,16 +205,7 @@
 				</div>
 
 				<!-- טופס הרשמה -->
-				<form
-					method="POST"
-					use:enhance={() => {
-						isLoading = true;
-						return async ({ update }) => {
-							isLoading = false;
-							await update();
-						};
-					}}
-				>
+				<form method="POST" novalidate use:enhance={registerEnhance}>
 					<div class="mb-3 flex items-center gap-3">
 						<label for="username" class="w-28 shrink-0 text-sm font-medium text-gray-400">{tFn("username_label")}</label>
 						<input
@@ -165,8 +213,9 @@
 							name="username"
 							type="text"
 							required
+							maxlength="60"
 							autocomplete="username"
-							value={form?.username ?? ''}
+							bind:value={usernameValue}
 							class="flex-1 min-w-0 bg-[#1e293b] border border-white/10 rounded-xl px-4 py-3
 							       text-white placeholder-gray-500 focus:outline-none focus:border-purple-500
 							       focus:ring-1 focus:ring-purple-500 transition-colors"
@@ -181,8 +230,12 @@
 							name="email"
 							type="email"
 							required
+							maxlength="200"
 							autocomplete="email"
-							value={form?.email ?? ''}
+							inputmode="email"
+							autocapitalize="none"
+							spellcheck="false"
+							bind:value={emailValue}
 							class="flex-1 min-w-0 bg-[#1e293b] border border-white/10 rounded-xl px-4 py-3
 							       text-white placeholder-gray-500 focus:outline-none focus:border-purple-500
 							       focus:ring-1 focus:ring-purple-500 transition-colors"
@@ -204,6 +257,7 @@
 								       focus:ring-1 focus:ring-purple-500 transition-colors"
 								placeholder={tFn("password_min")}
 								minlength="6"
+								maxlength="72"
 							/>
 							<button
 								type="button"
@@ -234,6 +288,7 @@
 								type={showConfirm ? 'text' : 'password'}
 								required
 								autocomplete="new-password"
+								maxlength="72"
 								class="w-full bg-[#1e293b] border border-white/10 rounded-xl px-4 py-3 pl-11
 								       text-white placeholder-gray-500 focus:outline-none focus:border-purple-500
 								       focus:ring-1 focus:ring-purple-500 transition-colors"
@@ -259,6 +314,21 @@
 						</div>
 					</div>
 
+					<!-- משוב ליד הכפתור: חסר למלא / אימייל כבר רשום / סיסמאות לא תואמות / תקלה — עם פעולה מתאימה -->
+					<FormNote id="register-feedback" message={note} items={noteItems}>
+						{#if noteCode === 'email_taken'}
+							<p class="mt-2 text-xs leading-relaxed text-gray-300">
+								<a href={loginHref} class="font-bold text-purple-300 underline">להתחברות</a>
+								·
+								<a href={forgotHref} class="font-bold text-purple-300 underline">שכחתי סיסמה</a>
+							</p>
+						{:else if noteCode === 'social'}
+							<p class="mt-2 text-xs leading-relaxed text-gray-300">
+								<a href={loginHref} class="font-bold text-purple-300 underline">לדף הכניסה (Google / Facebook)</a>
+							</p>
+						{/if}
+					</FormNote>
+
 					<button
 						type="submit"
 						disabled={isLoading}
@@ -281,7 +351,7 @@
 				<!-- לינק ללוגין -->
 				<p class="mt-6 text-center text-sm text-gray-500">
 					{tFn("already_registered")}
-					<a href="/login?redirect={encodeURIComponent(data.redirectTo || '/')}" class="text-purple-400 hover:text-purple-300 font-medium transition-colors">
+					<a href={loginHref} class="text-purple-400 hover:text-purple-300 font-medium transition-colors">
 						{tFn("login_here")}
 					</a>
 				</p>

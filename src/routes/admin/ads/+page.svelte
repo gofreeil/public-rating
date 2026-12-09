@@ -1,6 +1,6 @@
 <script lang="ts">
     // ניהול הפרסומות — אישור, דחייה, הארכה, הסרה והזנה ידנית
-    import { enhance } from '$app/forms';
+    import { enhance } from '$lib/safeEnhance';
     import { invalidateAll } from '$app/navigation';
     import { page } from '$app/state';
     import { onDestroy, onMount } from 'svelte';

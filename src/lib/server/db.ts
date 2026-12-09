@@ -510,3 +510,24 @@ export async function verifyCredentials(
     const valid = await bcrypt.compare(password, row.password_hash);
     return valid ? mapStrapiUser(row) : null;
 }
+
+/**
+ * מעדכן את ה-password_hash המקומי של משתמש סיסמה, אחרי שה-Strapi המשותף כבר
+ * אישר את הסיסמה. ה-Strapi הוא מקור האמת לסיסמאות הרשת: "שכחתי סיסמה" משנה
+ * אותה שם בלבד, וההאש כאן נשאר ישן — ואז הכניסה עם הסיסמה החדשה נדחית
+ * ב-authorize למרות שהסיסמה נכונה.
+ * מחזיר false כשאין משתמש סיסמה כזה.
+ */
+export async function setCredentialsPassword(email: string, password: string): Promise<boolean> {
+    const res = await strapiGet<{ data: StrapiCommunityUser[] }>('/api/community-users', {
+        'filters[email][$eq]':    email,
+        'filters[provider][$eq]': 'credentials',
+        'pagination[limit]':      '1',
+    });
+    const row = res.data?.[0];
+    if (!row) return false;
+    await strapiPut(`/api/community-users/${row.documentId}`, {
+        data: { password_hash: await bcrypt.hash(password, 12) },
+    });
+    return true;
+}

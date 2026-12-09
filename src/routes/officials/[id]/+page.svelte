@@ -1,7 +1,7 @@
 <script lang="ts">
     // דף פרופיל מדורג — לב האתר: סיכום ציון, טופס דירוג ודירוגי הציבור
     import { onMount, tick } from 'svelte';
-    import { enhance } from '$app/forms';
+    import { enhance } from '$lib/safeEnhance';
     import { page } from '$app/state';
     import { withIntent } from '$lib/authIntent';
     import { groupByKey } from '$lib/rating/types';

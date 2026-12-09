@@ -1,7 +1,7 @@
 <script lang="ts">
     // הפרופיל המלא של משתמש (סופר-אדמין): פרטים ופעולות בכרטיס אחד,
     // ומתחתיו מה שעשה באתר — דירוגים, הצעות מדורגים ופרסומות.
-    import { enhance } from '$app/forms';
+    import { enhance } from '$lib/safeEnhance';
     import { fmtScore } from '$lib/rating/aggregate';
     import { relDate } from '$lib/rating/time';
     import Seo from '$lib/components/rating/Seo.svelte';

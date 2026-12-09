@@ -7,6 +7,8 @@
     import { CRITERIA, type Scores } from '$lib/rating/criteria';
     import { fmtScore } from '$lib/rating/aggregate';
     import StarInput from './StarInput.svelte';
+    import FormNote from '$lib/components/FormNote.svelte';
+    import { forgivingEnhance } from '$lib/formFeedback';
     import type { SurveyResults } from '$lib/rating/types';
 
     let {
@@ -23,6 +25,20 @@
 
     let open = $state(false);
     let submitting = $state(false);
+
+    // כשל (שרת / רשת) מוצג ליד כפתור השמירה, והדירוגים שסומנו נשארים בטופס (ראו $lib/formFeedback)
+    let surveyNote = $state('');
+    const surveyEnhance = forgivingEnhance({
+        feedbackId: 'survey-note',
+        setNote: (message) => (surveyNote = message),
+        setBusy: (busy) => (submitting = busy),
+        isBusy: () => submitting,
+        reset: false,
+        failureMessage: (d) => String(d?.surveyError ?? ''),
+        onSuccess: () => {
+            open = false;
+        },
+    });
 
     // ערכי הטופס — מאותחלים מההצבעה הקודמת של המשתמש
     const values = $state<Record<string, number>>({});
@@ -90,14 +106,8 @@
                 method="POST"
                 action="/about?/survey"
                 class="mt-3 flex flex-col gap-2 border-t border-white/10 pt-3"
-                use:enhance={() => {
-                    submitting = true;
-                    return async ({ result, update }) => {
-                        submitting = false;
-                        if (result.type === 'success') open = false;
-                        await update({ reset: false });
-                    };
-                }}
+                novalidate
+                use:enhance={surveyEnhance}
             >
                 {#each CRITERIA as c (c.key)}
                     <div class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-white/10 bg-slate-800/80 px-3 py-2">
@@ -107,6 +117,7 @@
                         <StarInput bind:value={values[c.key]} name={c.key} size={24} label="חשיבות {c.short}" />
                     </div>
                 {/each}
+                <FormNote id="survey-note" message={surveyNote} class="" />
                 <div class="flex flex-wrap items-center gap-2">
                     <button
                         type="submit"

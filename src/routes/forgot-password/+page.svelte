@@ -1,10 +1,26 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import FormNote from '$lib/components/FormNote.svelte';
+	import { forgivingEnhance } from '$lib/formFeedback';
 
 	let { data, form } = $props();
 
 	let email = $state(data.email || '');
 	let loading = $state(false);
+	// משוב ליד הכפתור: חסר אימייל / "ביקשתם יותר מדי" / תקלת שרת / תקלת רשת (ראו $lib/formFeedback)
+	let note = $state('');
+	let noteItems = $state<string[]>([]);
+	const forgotEnhance = forgivingEnhance({
+		feedbackId: 'forgot-feedback',
+		labels: { email: 'אימייל' },
+		setNote: (message, items = []) => {
+			note = message;
+			noteItems = items;
+		},
+		setBusy: (busy) => (loading = busy),
+		isBusy: () => loading,
+		reset: false,
+	});
 	// בפועל השרת מגביל לשליחה אחת ל-45 שניות לכתובת; מעט מעל כדי שהלחיצה החוזרת תמיד תשלח.
 	const COOLDOWN = 50;
 	let cooldown = $state(0);
@@ -75,18 +91,10 @@
 					<li>הקלקה על הקישור במייל מחברת אתכם מיד, בלי להתחבר שוב.</li>
 				</ul>
 
-				<form
-					method="POST"
-					action="?/send"
-					use:enhance={() => {
-						loading = true;
-						return async ({ update }) => {
-							await update({ reset: false });
-							loading = false;
-						};
-					}}
-				>
+				<form method="POST" action="?/send" novalidate use:enhance={forgotEnhance}>
 					<input type="hidden" name="email" value={sentTo} />
+					<!-- שליחה חוזרת שנכשלה (ביקשתם יותר מדי / תקלה) — ההודעה ליד הכפתור -->
+					<FormNote id="forgot-feedback" message={note} items={noteItems} />
 					<button
 						type="submit"
 						disabled={loading || cooldown > 0}
@@ -95,12 +103,6 @@
 						{#if loading}שולח…{:else if cooldown > 0}שליחה חוזרת בעוד {cooldown} שנ'{:else}לא הגיע? שלחו שוב{/if}
 					</button>
 				</form>
-
-				{#if form?.error}
-					<div role="alert" class="mt-4 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-center text-sm text-red-400">
-						{form.error}
-					</div>
-				{/if}
 
 				<p class="mt-5 text-center text-sm text-gray-400">
 					טעות בכתובת?
@@ -115,18 +117,7 @@
 					</p>
 				</div>
 
-				<form
-					method="POST"
-					action="?/send"
-					class="space-y-4"
-					use:enhance={() => {
-						loading = true;
-						return async ({ update }) => {
-							await update({ reset: false });
-							loading = false;
-						};
-					}}
-				>
+				<form method="POST" action="?/send" class="space-y-4" novalidate use:enhance={forgotEnhance}>
 					<label class="block">
 						<span class="mb-1.5 block text-sm text-gray-300">האימייל שלכם</span>
 						<!-- svelte-ignore a11y_autofocus -->
@@ -137,6 +128,7 @@
 							placeholder="name@example.com"
 							autocomplete="email"
 							inputmode="email"
+							maxlength="254"
 							dir="ltr"
 							autofocus
 							required
@@ -144,11 +136,7 @@
 						/>
 					</label>
 
-					{#if form?.error}
-						<div role="alert" class="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-center text-sm text-red-400">
-							{form.error}
-						</div>
-					{/if}
+					<FormNote id="forgot-feedback" message={note} items={noteItems} class="" />
 
 					<button
 						type="submit"

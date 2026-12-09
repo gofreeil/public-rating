@@ -9,11 +9,25 @@
     import Avatar from '$lib/components/rating/Avatar.svelte';
     import Seo from '$lib/components/rating/Seo.svelte';
     import Stars from '$lib/components/rating/Stars.svelte';
+    import FormNote from '$lib/components/FormNote.svelte';
+    import { forgivingEnhance } from '$lib/formFeedback';
     import type { ActionData, PageData } from './$types';
 
     let { data, form }: { data: PageData; form: ActionData } = $props();
 
     const now = Date.now();
+
+    // מחיקת דירוג: אישור, וכשל (שרת / רשת) מוצג בכרטיס הדירוג עצמו ולא בראש הדף
+    let rowNotes = $state<Record<string, string>>({});
+    let deleting = $state(false);
+    const deleteEnhance = (id: string, name: string) =>
+        forgivingEnhance({
+            feedbackId: () => `my-review-note-${id}`,
+            confirmText: `למחוק את הדירוג שלכם על ${name}?`,
+            setNote: (message) => (rowNotes[id] = message),
+            setBusy: (busy) => (deleting = busy),
+            isBusy: () => deleting,
+        });
 
     /** פער בין הדירוג שלי לממוצע הציבורי — הסיפור המעניין בדף הזה */
     function gap(mine: number, publicAvg: number | null): { text: string; tone: string } | null {
@@ -145,13 +159,7 @@
                         <form
                             method="POST"
                             action="?/delete_review"
-                            use:enhance={({ cancel }) => {
-                                if (!confirm(`למחוק את הדירוג שלכם על ${m.official.name}?`)) {
-                                    cancel();
-                                    return;
-                                }
-                                return async ({ update }) => await update();
-                            }}
+                            use:enhance={deleteEnhance(m.reviewId, m.official.name)}
                         >
                             <input type="hidden" name="review_id" value={m.reviewId} />
                             <button type="submit" class="cursor-pointer text-red-400/80 transition-colors hover:text-red-300">
@@ -159,6 +167,7 @@
                             </button>
                         </form>
                     </div>
+                    <FormNote id="my-review-note-{m.reviewId}" message={rowNotes[m.reviewId] ?? ''} class="mt-2" />
                 </article>
             {/each}
         </div>

@@ -1,7 +1,7 @@
 <script lang="ts">
     // הפרסומות שלי — שורה לכל פרסומת, עריכה ממוקדת לכל אחת, וקיצורי ניהול לאדמין.
     // אותו מראה ואותן פעולות כמו "הפרסומות שלי" באזור האישי של קהילה בשכונה.
-    import { enhance } from '$app/forms';
+    import { enhance } from '$lib/safeEnhance';
     import { invalidateAll } from '$app/navigation';
     import { absDate } from '$lib/rating/time';
     import Seo from '$lib/components/rating/Seo.svelte';

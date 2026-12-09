@@ -6,21 +6,40 @@
 	import { enhance } from '$app/forms';
 	import { goto } from '$app/navigation';
 	import InAppBrowserNotice from '$lib/components/rating/InAppBrowserNotice.svelte';
+	import FormNote from '$lib/components/FormNote.svelte';
+	import { forgivingEnhance, showFeedback, NET_ERROR } from '$lib/formFeedback';
 
 	let { data, form } = $props();
 
 	let isLoading       = $state(false);
 	let loadingProvider = $state<'google' | 'facebook' | 'credentials' | 'sso' | null>(null);
-	let mode            = $state<'oauth' | 'email'>('oauth');
+	// אחרי הרשמה, או אחרי כניסה שנכשלה — פותחים ישר את טופס האימייל (לא שולחים את המשתמש לחפש אותו)
+	// svelte-ignore state_referenced_locally
+	let mode            = $state<'oauth' | 'email'>(
+		data.registered || data.prefillEmail || data.error === 'CredentialsSignin' || form?.error ? 'email' : 'oauth'
+	);
 	let showPassword    = $state(false);
-	let credError       = $state<string | null>(null);
-	let emailValue      = $state('');
+	// svelte-ignore state_referenced_locally
+	let emailValue      = $state(data.prefillEmail ?? '');
+	// משוב ליד כפתור "התחברות": ההודעה, רשימת שדות חסרים, וקוד הכשל (קובע איזו פעולה מוצעת ליד ההודעה)
+	let credNote        = $state('');
+	let credItems       = $state<string[]>([]);
+	let credCode        = $state<string | null>(null);
+	// signIn הצליח והדפדפן בדרך לדף הבא: הכפתור נשאר נעול עד שהדף מתחלף
+	let navigating      = $state(false);
+	// כשל בכניסה עם Google/Facebook (תקלת רשת לפני ההפניה)
+	let oauthNote       = $state('');
 
 	// האימייל שהוקלד נשלח לדף השחזור - לא צריך להקליד אותו פעמיים.
 	// כפתור וואטסאפ לאדמין הרשת - למי שנתקע עם הסיסמה/הכניסה
 	const waHref = $derived(`https://wa.me/${data.supportWa}?text=${encodeURIComponent('שלום, אני מתקשה להתחבר לחשבון שלי באתר. אשמח לעזרה.')}`);
 	const forgotHref = $derived(
 		emailValue.includes('@') ? `/forgot-password?email=${encodeURIComponent(emailValue.trim())}` : '/forgot-password'
+	);
+	// גם להרשמה האימייל שהוקלד עובר איתו — לא מקלידים אותו פעמיים
+	const registerHref = $derived(
+		`/register?redirect=${encodeURIComponent(data.redirectTo || '/')}` +
+			(emailValue.includes('@') ? `&email=${encodeURIComponent(emailValue.trim())}` : '')
 	);
 
 	// מוסיף welcome=back ליעד — מפעיל את מסך "ברוכים השבים" אחרי ההתחברות
@@ -37,13 +56,17 @@
 	async function loginWith(provider: 'google' | 'facebook') {
 		isLoading = true;
 		loadingProvider = provider;
+		oauthNote = '';
 		try {
 			await signIn(provider, {
 				callbackUrl: withWelcome(data.redirectTo || '/'),
 			});
-		} catch {
+		} catch (e) {
+			console.error('[login] oauth signIn failed:', provider, e);
 			isLoading = false;
 			loadingProvider = null;
+			oauthNote = 'לא הצלחנו להתחיל את ההתחברות — בדקו חיבור לאינטרנט ונסו שוב.';
+			void showFeedback('login-oauth-feedback');
 		}
 	}
 
@@ -67,6 +90,53 @@
 		const returnTo = data.redirectTo || '/';
 		window.location.href = `/auth/community-callback?returnTo=${encodeURIComponent(returnTo)}`;
 	}
+
+	// כניסה עם אימייל וסיסמה: בדיקת שדות החובה שלנו (novalidate), ההודעה ליד הכפתור,
+	// ותקלת רשת שלא מוחקת את מה שהוקלד (ראו $lib/formFeedback)
+	function setCredBusy(busy: boolean) {
+		isLoading = busy || navigating;
+		loadingProvider = isLoading ? 'credentials' : null;
+	}
+
+	function backToOauth() {
+		credNote = '';
+		credItems = [];
+		credCode = null;
+		mode = 'oauth';
+	}
+
+	const credEnhance = forgivingEnhance({
+		feedbackId: 'login-feedback',
+		labels: { email: 'אימייל', password: 'סיסמה' },
+		setNote: (message, items = []) => {
+			credNote = message;
+			credItems = items;
+			if (!message && !items.length) credCode = null;
+		},
+		setBusy: setCredBusy,
+		isBusy: () => isLoading,
+		onFailure: (d) => {
+			credCode = typeof d?.code === 'string' ? d.code : null;
+		},
+		// השרת אישר את הפרטים — עכשיו הכניסה עצמה דרך Auth.js (בלי update() של הטופס)
+		onSuccess: async ({ formElement }) => {
+			const fd = new FormData(formElement);
+			try {
+				await signIn('credentials', {
+					email: String(fd.get('email') ?? '').trim().toLowerCase(),
+					password: String(fd.get('password') ?? ''),
+					callbackUrl: withWelcome(data.redirectTo || '/'),
+				});
+				navigating = true; // הדפדפן בדרך לדף הבא
+			} catch (e) {
+				console.error('[login] signIn(credentials) failed:', e);
+				credCode = null;
+				credNote = NET_ERROR;
+				void showFeedback('login-feedback');
+			}
+			return false;
+		},
+	});
 
 	// תרגום שגיאות OAuth
 	function errorMessage(code: string | null): string {
@@ -124,15 +194,14 @@
 						<p class="text-red-400 text-sm font-medium">{errorMessage(data.error)}</p>
 					</div>
 				{/if}
-				{#if form?.error || credError}
+				<!-- שליחה רגילה של הטופס (בלי JS): ההודעה חוזרת בראש הדף. עם JS היא מוצגת ליד הכפתור -->
+				{#if form?.error}
 					<div id="login-error" role="alert" class="mb-6 rounded-xl bg-red-500/10 border border-red-500/30 px-4 py-3 text-center">
-						<p class="text-red-400 text-sm font-medium">{credError ?? form?.error}</p>
-						{#if credError || form?.error}
-							<ul class="mt-2 list-disc space-y-1 pr-5 text-right text-xs leading-relaxed text-gray-300">
-								<li>נרשמתם בעבר עם <strong>Google</strong> או <strong>Facebook</strong>? אז אין לכם סיסמה — היכנסו עם הכפתורים שבדף.</li>
-								<li>שכחתם את הסיסמה? <a href={forgotHref} class="font-bold text-purple-300 underline">שלחו לי קישור לבחירת סיסמה חדשה</a></li>
-							</ul>
-						{/if}
+						<p class="text-red-400 text-sm font-medium">{form.error}</p>
+						<ul class="mt-2 list-disc space-y-1 pr-5 text-right text-xs leading-relaxed text-gray-300">
+							<li>נרשמתם בעבר עם <strong>Google</strong> או <strong>Facebook</strong>? אז אין לכם סיסמה — היכנסו עם הכפתורים שבדף.</li>
+							<li>שכחתם את הסיסמה? <a href={forgotHref} class="font-bold text-purple-300 underline">שלחו לי קישור לבחירת סיסמה חדשה</a></li>
+						</ul>
 					</div>
 				{/if}
 				{#if data.registered}
@@ -144,6 +213,7 @@
 				<InAppBrowserNotice />
 
 				{#if mode === 'oauth'}
+					<FormNote id="login-oauth-feedback" message={oauthNote} />
 					{#if data.ssoName}
 					<!-- זוהה מראש דרך יוצאים לחירות (עוגייה משותפת חיה) -->
 					<button
@@ -270,31 +340,7 @@
 
 				{:else}
 					<!-- טופס אימייל/סיסמה -->
-					<form method="POST" action="?/credentials" use:enhance={() => {
-						isLoading = true;
-						loadingProvider = 'credentials';
-						credError = null;
-						return async ({ result }) => {
-							if (result.type === 'success') {
-								// שרת אישר - עכשיו signIn דרך Auth.js
-								const formEl = document.querySelector('form[action="?/credentials"]') as HTMLFormElement;
-								const email = (formEl?.querySelector('#email') as HTMLInputElement)?.value;
-								const password = (formEl?.querySelector('#password') as HTMLInputElement)?.value;
-								await signIn('credentials', {
-									email,
-									password,
-									callbackUrl: withWelcome(data.redirectTo || '/'),
-								});
-							} else if (result.type === 'failure') {
-								credError = (result.data as { error?: string })?.error ?? 'שגיאה לא ידועה';
-								isLoading = false;
-								loadingProvider = null;
-							} else {
-								isLoading = false;
-								loadingProvider = null;
-							}
-						};
-					}}>
+					<form method="POST" action="?/credentials" novalidate use:enhance={credEnhance}>
 						<input type="hidden" name="redirectTo" value={data.redirectTo} />
 
 						<div class="mb-4">
@@ -304,9 +350,13 @@
 								name="email"
 								type="email"
 								required
+								maxlength="200"
 								autocomplete="email"
+								inputmode="email"
+								autocapitalize="none"
+								spellcheck="false"
 								bind:value={emailValue}
-								aria-describedby={data.error || credError || form?.error ? 'login-error' : undefined}
+								aria-describedby={credNote ? 'login-feedback' : data.error || form?.error ? 'login-error' : undefined}
 								class="w-full bg-[#1e293b] border border-white/10 rounded-xl px-4 py-3
 								       text-white placeholder-gray-500 focus:outline-none focus:border-purple-500
 								       focus:ring-1 focus:ring-purple-500 transition-colors"
@@ -353,13 +403,36 @@
 							<a href={waHref} target="_blank" rel="noopener noreferrer" class="ms-3 text-sm text-emerald-400 hover:text-emerald-300">💬 נתקלת בבעיה? כתבו לאדמין בוואטסאפ</a>
 						</div>
 
+						<!-- משוב ליד הכפתור: חסר למלא / סיסמה שגויה / אין חשבון / תקלה — עם פעולה מתאימה -->
+						<FormNote id="login-feedback" message={credNote} items={credItems}>
+							{#if credCode === 'no_account'}
+								<p class="mt-2 text-xs leading-relaxed text-gray-300">
+									בדקו שהאימייל נכון, או <a href={registerHref} class="font-bold text-purple-300 underline">הירשמו בחינם</a> (האימייל שהקלדתם יעבור לטופס ההרשמה).
+								</p>
+							{:else if credCode === 'social'}
+								<button type="button" onclick={backToOauth} class="mt-2 cursor-pointer text-xs font-bold text-purple-300 underline">
+									← חזרה לכפתורי Google / Facebook
+								</button>
+							{:else if credCode === 'bad_password'}
+								<p class="mt-2 text-xs leading-relaxed text-gray-300">
+									שכחתם? <a href={forgotHref} class="font-bold text-purple-300 underline">שלחו לי קישור לבחירת סיסמה חדשה</a>
+								</p>
+							{:else if credCode === 'blocked'}
+								<p class="mt-2 text-xs leading-relaxed text-gray-300">
+									<a href={waHref} target="_blank" rel="noopener noreferrer" class="font-bold text-emerald-300 underline">💬 כתבו לאדמין בוואטסאפ</a>
+								</p>
+							{/if}
+						</FormNote>
+
 						<button
 							type="submit"
+							disabled={isLoading}
 							class="w-full py-3.5 px-6 rounded-2xl bg-gradient-to-r from-blue-600 to-purple-600
 							       hover:from-blue-500 hover:to-purple-500 text-white font-bold shadow-lg
-							       transition-all duration-200 hover:-translate-y-0.5 cursor-pointer mb-4"
+							       transition-all duration-200 hover:-translate-y-0.5 cursor-pointer mb-4
+							       disabled:opacity-60 disabled:cursor-not-allowed"
 						>
-							התחברות
+							{loadingProvider === 'credentials' ? 'מתחבר…' : 'התחברות'}
 						</button>
 					</form>
 
@@ -375,7 +448,7 @@
 					<!-- לינק להרשמה -->
 					<p class="text-center text-sm text-gray-500">
 						{tFn("no_account")}
-						<a href="/register?redirect={encodeURIComponent(data.redirectTo || '/')}" class="text-purple-400 hover:text-purple-300 font-medium transition-colors">
+						<a href={registerHref} class="text-purple-400 hover:text-purple-300 font-medium transition-colors">
 							{tFn("register_here")}
 						</a>
 					</p>

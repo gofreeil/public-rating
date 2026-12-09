@@ -1,6 +1,6 @@
 <script lang="ts">
     // תור טיפול בדיווחי תוכן — סופר-אדמין
-    import { enhance } from '$app/forms';
+    import { enhance } from '$lib/safeEnhance';
     import { reportReasonLabel } from '$lib/rating/types';
     import Seo from '$lib/components/rating/Seo.svelte';
     import type { ActionData, PageData } from './$types';

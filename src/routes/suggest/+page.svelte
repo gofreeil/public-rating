@@ -3,6 +3,8 @@
     import { GROUPS, groupByKey } from '$lib/rating/types';
     import Seo from '$lib/components/rating/Seo.svelte';
     import BotFields from '$lib/components/rating/BotFields.svelte';
+    import FormNote from '$lib/components/FormNote.svelte';
+    import { forgivingEnhance } from '$lib/formFeedback';
     import type { ActionData, PageData } from './$types';
 
     let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -14,6 +16,21 @@
     let org = $state(form?.values?.org ?? '');
     let bio = $state(form?.values?.bio ?? '');
     let submitting = $state(false);
+
+    // משוב ליד כפתור השליחה: חסר למלא / כפילות / תקלת שרת / תקלת רשת (ראו $lib/formFeedback).
+    // כשל לא קורא ל-update(): מה שהוקלד נשאר בטופס.
+    let note = $state('');
+    let noteItems = $state<string[]>([]);
+    const suggestEnhance = forgivingEnhance({
+        feedbackId: 'suggest-feedback',
+        labels: { group: 'קטגוריה', name: 'שם מלא' },
+        setNote: (message, items = []) => {
+            note = message;
+            noteItems = items;
+        },
+        setBusy: (busy) => (submitting = busy),
+        isBusy: () => submitting,
+    });
 
     const group = $derived(groupByKey(groupKey) ?? GROUPS[0]);
     const successGroup = $derived(form?.success ? groupByKey(form.group) : undefined);
@@ -57,17 +74,7 @@
                 </p>
             {/if}
 
-            <form
-                method="POST"
-                class="relative space-y-3"
-                use:enhance={() => {
-                    submitting = true;
-                    return async ({ update }) => {
-                        await update();
-                        submitting = false;
-                    };
-                }}
-            >
+            <form method="POST" class="relative space-y-3" novalidate use:enhance={suggestEnhance}>
                 <BotFields />
                 <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <label class="block">
@@ -124,6 +131,8 @@
                         class="{inputCls} resize-y"
                     ></textarea>
                 </label>
+
+                <FormNote id="suggest-feedback" message={note} items={noteItems} class="" />
 
                 <div class="flex flex-wrap items-center gap-3">
                     <button

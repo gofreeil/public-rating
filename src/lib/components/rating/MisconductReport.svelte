@@ -4,6 +4,8 @@
     // פתוח גם לאורח: מי שנפגע מבעל תפקיד אינו בהכרח משתמש רשום.
     import { enhance } from '$app/forms';
     import { MISCONDUCT_REASONS } from '$lib/rating/types';
+    import FormNote from '$lib/components/FormNote.svelte';
+    import { forgivingEnhance } from '$lib/formFeedback';
     import BotFields from './BotFields.svelte';
 
     let {
@@ -27,7 +29,29 @@
     let open = $state(false);
     let sending = $state(false);
     let done = $state(false);
-    let error = $state('');
+    let note = $state('');
+    let noteItems = $state<string[]>([]);
+
+    // משוב ליד הכפתור (פירוט חסר / כשל שרת / תקלת רשת); אימייל אופציונלי בפורמט מוזר לא חוסם
+    // שליחה (novalidate). בלי update(): רענון הדף היה סוגר את הפאנל ומאבד את מה שנכתב.
+    const misconductEnhance = forgivingEnhance({
+        feedbackId: 'misconduct-note',
+        labels: { details: 'פירוט' },
+        setNote: (message, items = []) => {
+            note = message;
+            noteItems = items;
+        },
+        setBusy: (busy) => (sending = busy),
+        isBusy: () => sending,
+        failureMessage: (d) => String(d?.reportError ?? 'שגיאה בשליחת הדיווח'),
+        onSuccess: ({ result }) => {
+            if (result.type === 'success' && result.data?.reportSuccess) {
+                done = true;
+                open = false;
+            }
+            return false;
+        },
+    });
 </script>
 
 <section class="flex flex-col items-center gap-2">
@@ -56,22 +80,8 @@
                 method="POST"
                 action="?/report"
                 class="flex w-full max-w-2xl flex-col gap-2 rounded-2xl border border-red-400/25 bg-red-500/[0.05] p-4 text-right"
-                use:enhance={() => {
-                    sending = true;
-                    error = '';
-                    return async ({ result }) => {
-                        sending = false;
-                        if (result.type === 'success' && result.data?.reportSuccess) {
-                            done = true;
-                            open = false;
-                        } else if (result.type === 'failure') {
-                            error = String(result.data?.reportError ?? 'שגיאה בשליחת הדיווח');
-                        } else if (result.type === 'error') {
-                            error = 'שגיאה בשליחת הדיווח — נסו שוב';
-                        }
-                        // בלי update(): רענון הדף היה סוגר את הפאנל ומאבד את מה שנכתב
-                    };
-                }}
+                novalidate
+                use:enhance={misconductEnhance}
             >
                 <BotFields />
                 <input type="hidden" name="target_type" value="official" />
@@ -117,11 +127,7 @@
                     class="w-full rounded-xl border border-white/10 bg-slate-800/80 px-3 py-2 text-sm text-white placeholder-gray-500 focus:border-red-400/50 focus:outline-none"
                 />
 
-                {#if error}
-                    <p class="rounded-xl border border-red-400/30 bg-red-500/10 px-3 py-2 text-xs text-red-300">
-                        {error}
-                    </p>
-                {/if}
+                <FormNote id="misconduct-note" message={note} items={noteItems} class="" />
 
                 <div class="flex flex-wrap items-center gap-3">
                     <button

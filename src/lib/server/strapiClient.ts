@@ -32,30 +32,103 @@ export async function strapiGet<T = unknown>(
     return res.json() as Promise<T>;
 }
 
-export async function strapiPost<T = unknown>(path: string, body: unknown, jwt?: string): Promise<T> {
-    const res = await fetch(STRAPI_URL + path, {
-        method:  'POST',
-        headers: getHeaders(jwt),
-        body:    JSON.stringify(body),
-    });
+// ============================================================
+// כתיבות (POST/PUT): ניסיון חוזר אחד ויומן שמראה מה נשלח
+// (טפסים סלחניים — ~/.claude/patterns/forgiving-forms.md)
+//
+// כשל כתיבה בלי פרטים הוא "500" שאי אפשר לשחזר: ערך ארוך מדי לעמודת string
+// (255) ב-Strapi מחזיר 500 גנרי, והמשתמש רואה "שגיאה" בלי שמישהו יודע למה.
+//   • תקלת שרת (5xx) או רשת: ניסיון נוסף אחד אחרי 1.5 שניות, עם warn.
+//     4xx לא חוזרים — הבקשה עצמה פסולה, ניסיון נוסף לא ישנה.
+//   • כל כשל סופי נרשם עם סיכום מה נשלח (אורכי שדות ומפתחות JSON), בלי תוכן.
+//   • הניסיון החוזר רלוונטי גם ל-POST: במקרה הנדיר שהכתיבה הראשונה כן נקלטה
+//     וה-5xx הגיע אחריה, ייווצר פריט כפול. עדיף על משתמש שמאבד מה שכתב.
+// ============================================================
+
+const RETRY_DELAY_MS = 1500;
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/**
+ * סיכום מה נשלח, בלי תוכן אישי: אורך כל מחרוזת, ולאובייקטים — מפתחות וגודל.
+ * category / status1 הם קבועים של המערכת ולכן מוצגים כמו שהם (שגיאת enum נראית מיד).
+ */
+export function summarizeBody(body: unknown): Record<string, unknown> {
+    const root = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
+    const data = root.data && typeof root.data === 'object' ? (root.data as Record<string, unknown>) : root;
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(data)) {
+        if (typeof v === 'string') out[k] = k === 'category' || k === 'status1' ? v : v.length;
+        else if (Array.isArray(v)) out[k] = `[${v.length}]`;
+        else if (v && typeof v === 'object') {
+            out[k] = `{${Object.keys(v).slice(0, 20).join(',')}} ${JSON.stringify(v).length}B`;
+        } else out[k] = v === null ? null : typeof v;
+    }
+    return out;
+}
+
+/** קוד ה-HTTP מתוך שגיאה של הלקוח הזה ("[Strapi] POST /x → 400: ..."); null = תקלת רשת */
+export function strapiErrorStatus(e: unknown): number | null {
+    const m = /→ (\d{3})/.exec(errText(e));
+    return m ? Number(m[1]) : null;
+}
+
+/** ההודעה ש-Strapi כתב בגוף השגיאה ({"error":{"message":...}}), או ריק */
+export function strapiErrorMessage(e: unknown): string {
+    const text = errText(e);
+    const i = text.indexOf('{');
+    if (i < 0) return '';
+    try {
+        const j = JSON.parse(text.slice(i));
+        return String(j?.error?.message ?? j?.message ?? '');
+    } catch {
+        return '';
+    }
+}
+
+async function sendWrite(method: 'POST' | 'PUT', path: string, body: unknown, jwt?: string): Promise<Response> {
+    const attempt = () =>
+        fetch(STRAPI_URL + path, { method, headers: getHeaders(jwt), body: JSON.stringify(body) });
+
+    let res: Response | null = null;
+    try {
+        res = await attempt();
+    } catch (e) {
+        console.warn(`[strapi] ${method} ${path} לא הגיע לשרת (${errText(e)}) — ניסיון חוזר אחד`);
+    }
+    if (!res || res.status >= 500) {
+        if (res) console.warn(`[strapi] ${method} ${path} → ${res.status} — ניסיון חוזר אחד`);
+        await sleep(RETRY_DELAY_MS);
+        try {
+            res = await attempt();
+        } catch (e) {
+            console.error(
+                `[strapi] ${method} ${path} נכשל גם בניסיון החוזר (רשת): ${errText(e)} | נשלח: ${JSON.stringify(summarizeBody(body))}`,
+            );
+            throw e;
+        }
+    }
+    return res;
+}
+
+async function writeJson<T>(method: 'POST' | 'PUT', path: string, body: unknown, jwt?: string): Promise<T> {
+    const res = await sendWrite(method, path, body, jwt);
     if (!res.ok) {
         const text = await res.text();
-        throw new Error(`[Strapi] POST ${path} → ${res.status}: ${text}`);
+        console.error(
+            `[strapi] ${method} ${path} → ${res.status}: ${text.slice(0, 300)} | נשלח: ${JSON.stringify(summarizeBody(body))}`,
+        );
+        throw new Error(`[Strapi] ${method} ${path} → ${res.status}: ${text}`);
     }
     return res.json() as Promise<T>;
 }
 
+export async function strapiPost<T = unknown>(path: string, body: unknown, jwt?: string): Promise<T> {
+    return writeJson<T>('POST', path, body, jwt);
+}
+
 export async function strapiPut<T = unknown>(path: string, body: unknown, jwt?: string): Promise<T> {
-    const res = await fetch(STRAPI_URL + path, {
-        method:  'PUT',
-        headers: getHeaders(jwt),
-        body:    JSON.stringify(body),
-    });
-    if (!res.ok) {
-        const text = await res.text();
-        throw new Error(`[Strapi] PUT ${path} → ${res.status}: ${text}`);
-    }
-    return res.json() as Promise<T>;
+    return writeJson<T>('PUT', path, body, jwt);
 }
 
 /** מחיקה לצמיתות — רק למסלולים מפורשים (מחיקה מהאשפה בפאנל הניהול);
@@ -125,11 +198,21 @@ export interface StrapiAuthResponse {
 
 /** לוגין עם אימייל + סיסמה */
 export async function strapiLogin(identifier: string, password: string): Promise<StrapiAuthResponse> {
-    const res = await fetch(STRAPI_URL + '/api/auth/local', {
-        method:  'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body:    JSON.stringify({ identifier, password }),
-    });
+    const attempt = () =>
+        fetch(STRAPI_URL + '/api/auth/local', {
+            method:  'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body:    JSON.stringify({ identifier, password }),
+        });
+    // התחברות לא משנה כלום בשרת, ולכן בטוח לנסות שוב פעם אחת בתקלת רשת/שרת רגעית
+    let res: Response | null = null;
+    try {
+        res = await attempt();
+    } catch { /* רשת — ניסיון חוזר אחד */ }
+    if (!res || res.status >= 500) {
+        await sleep(RETRY_DELAY_MS);
+        res = await attempt();
+    }
     if (!res.ok) {
         const text = await res.text();
         throw new Error(`[Strapi] LOGIN → ${res.status}: ${text}`);

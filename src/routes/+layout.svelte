@@ -14,6 +14,7 @@
 	import MobileAdsDrawer from "$lib/components/MobileAdsDrawer.svelte";
 	import MobileAdPopup from "$lib/components/MobileAdPopup.svelte";
 	import WelcomeScreen from "$lib/components/WelcomeScreen.svelte";
+	import FloatingNote from "$lib/components/FloatingNote.svelte";
 	import { signOut } from "@auth/sveltekit/client";
 	import { goto, beforeNavigate } from "$app/navigation";
 	import { page, navigating } from "$app/state";
@@ -63,6 +64,8 @@
 
 <!-- מסך פתיחה אחרי הרשמה / זיהוי ראשון — גלובלי, מופעל ע"י ?welcome ב-URL -->
 <WelcomeScreen userName={data.session?.user?.name ?? ''} />
+<!-- הודעת כשל צפה לכפתורי ניהול/פעולה בלי תיבת משוב משלהם ($lib/safeEnhance) -->
+<FloatingNote />
 <CoinAnimation />
 <MobileAdsDrawer currentUser={currentUser} layoutUser={data.layoutUser} />
 <MobileAdPopup />

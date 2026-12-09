@@ -5,6 +5,8 @@
     import { CRITERIA, type CriterionKey } from '$lib/rating/criteria';
     import { clearDraft, loadDraft, saveDraft } from '$lib/formDraft';
     import type { MyReview } from '$lib/rating/types';
+    import FormNote from '$lib/components/FormNote.svelte';
+    import { forgivingEnhance } from '$lib/formFeedback';
     import BotFields from './BotFields.svelte';
     import StarInput from './StarInput.svelte';
 
@@ -76,6 +78,22 @@
         else saveDraft(draftKey, draft);
     });
 
+    // כשל (שרת / רשת) מוצג ליד כפתור הפרסום ולא בראש הקטע, והדירוג שמולא נשאר בטופס
+    // (ראו $lib/formFeedback). `update()` רץ רק בהצלחה.
+    let note = $state('');
+    const rateEnhance = forgivingEnhance({
+        feedbackId: 'rate-feedback',
+        setNote: (message) => (note = message),
+        setBusy: (busy) => (submitting = busy),
+        isBusy: () => submitting,
+        reset: false,
+        // הטיוטה נמחקת רק אחרי שמירה מוצלחת בשרת — כישלון משאיר אותה במקום
+        onSuccess: () => {
+            clearDraft(draftKey);
+            restored = false;
+        },
+    });
+
     function discardDraft() {
         for (const c of CRITERIA) values[c.key] = myReview?.scores[c.key] ?? 0;
         text = myReview?.text ?? '';
@@ -89,18 +107,8 @@
     method="POST"
     action="?/rate"
     class="relative flex flex-col gap-2"
-    use:enhance={() => {
-        submitting = true;
-        return async ({ result, update }) => {
-            submitting = false;
-            // הטיוטה נמחקת רק אחרי שמירה מוצלחת בשרת — כישלון משאיר אותה במקום
-            if (result.type === 'success') {
-                clearDraft(draftKey);
-                restored = false;
-            }
-            await update({ reset: false });
-        };
-    }}
+    novalidate
+    use:enhance={rateEnhance}
 >
     <BotFields />
 
@@ -136,6 +144,8 @@
         placeholder="שתפו נימוק ענייני — בלי השמצות אישיות…"
         class="w-full resize-y rounded-xl border border-white/10 bg-slate-800/80 px-3 py-2 text-sm text-white placeholder-gray-500 focus:border-blue-400/50 focus:outline-none"
     ></textarea>
+
+    <FormNote id="rate-feedback" message={note} class="" />
 
     <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
         <label class="flex cursor-pointer items-center gap-2 text-sm text-gray-300">

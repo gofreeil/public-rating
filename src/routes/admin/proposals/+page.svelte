@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { enhance } from '$lib/safeEnhance';
 	import { PROPOSAL_STATUSES, proposalStatusLabel, type CivicProposal } from '$lib/rating/types';
 	import { absDate } from '$lib/rating/time';
 

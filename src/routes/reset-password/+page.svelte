@@ -1,12 +1,46 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import FormNote from '$lib/components/FormNote.svelte';
+	import { forgivingEnhance } from '$lib/formFeedback';
 
-	let { data, form } = $props();
+	let { data } = $props();
 
 	let password = $state('');
 	let confirm = $state('');
 	let show = $state(false);
 	let loading = $state(false);
+
+	// משוב ליד הכפתור (חסר / סיסמאות לא זהות / תקלת שרת / תקלת רשת) ומצב "הקישור לא תקף" (השרת מחזיר expired).
+	// כשל לא קורא ל-update() של הטופס, כדי שהסיסמה שהוקלדה לא תימחק (ראו $lib/formFeedback).
+	let note = $state('');
+	let noteItems = $state<string[]>([]);
+	let expired = $state(false);
+	let expiredMsg = $state('');
+	const resetEnhance = forgivingEnhance({
+		feedbackId: 'reset-feedback',
+		labels: { password: 'סיסמה חדשה', confirm: 'הקלידו שוב לאימות' },
+		setNote: (message, items = []) => {
+			note = message;
+			noteItems = items;
+		},
+		setBusy: (busy) => (loading = busy),
+		isBusy: () => loading,
+		// במקום כפתור שמושבת בלי הסבר: הבדיקות כאן, וההודעה ליד הכפתור
+		check: (f) => {
+			if (password.length < 6) {
+				return { message: 'הסיסמה צריכה להכיל לפחות 6 תווים.', field: f.elements.namedItem('password') as HTMLElement };
+			}
+			if (password !== confirm) {
+				return { message: 'שתי הסיסמאות לא זהות — הקלידו את אותה סיסמה בשני השדות.', field: f.elements.namedItem('confirm') as HTMLElement };
+			}
+		},
+		onFailure: (d) => {
+			if (d?.expired) {
+				expired = true;
+				expiredMsg = typeof d.error === 'string' ? d.error : '';
+			}
+		},
+	});
 
 	// מד חוזק פשוט: אורך + גיוון. לא חוסם דבר (המינימום היחיד הוא 6 תווים) - רק מכוון לסיסמה טובה יותר.
 	const strength = $derived.by(() => {
@@ -21,8 +55,7 @@
 	const LABELS = ['', 'חלשה', 'סבירה', 'טובה', 'חזקה'];
 	const BAR = ['bg-white/10', 'bg-red-500', 'bg-amber-500', 'bg-lime-500', 'bg-green-500'];
 	const mismatch = $derived(confirm.length > 0 && password !== confirm);
-	const canSubmit = $derived(password.length >= 6 && password === confirm && !loading);
-	const invalidLink = $derived(!data.code || !!form?.expired);
+	const invalidLink = $derived(!data.code || expired);
 </script>
 
 <svelte:head>
@@ -38,7 +71,7 @@
 				<h1 class="text-2xl font-black text-white">הקישור כבר לא תקף</h1>
 			</div>
 			<p class="mb-6 text-center text-sm leading-relaxed text-gray-300">
-				{form?.error || 'הקישור חסר או לא תקין.'}
+				{expiredMsg || 'הקישור חסר או לא תקין.'}
 				זה קורה כשנשלח מייל חדש אחריו, או שכבר השתמשתם בו. בקשת קישור חדש לוקחת חצי דקה.
 			</p>
 			<a href="/forgot-password" class="block w-full rounded-2xl bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-500 hover:to-purple-500 px-4 py-3.5 text-center font-bold text-white transition">
@@ -52,17 +85,7 @@
 				<p class="mt-2 text-sm leading-relaxed text-gray-400">נשאר רק לבחור סיסמה — ומיד אחרי זה תהיו מחוברים.</p>
 			</div>
 
-			<form
-				method="POST"
-				class="space-y-4"
-				use:enhance={() => {
-					loading = true;
-					return async ({ update }) => {
-						await update({ reset: false });
-						loading = false;
-					};
-				}}
-			>
+			<form method="POST" class="space-y-4" novalidate use:enhance={resetEnhance}>
 				<input type="hidden" name="code" value={data.code} />
 
 				<label class="block">
@@ -75,6 +98,7 @@
 							bind:value={password}
 							autocomplete="new-password"
 							minlength="6"
+							maxlength="72"
 							placeholder="לפחות 6 תווים"
 							autofocus
 							required
@@ -110,21 +134,18 @@
 						bind:value={confirm}
 						autocomplete="new-password"
 						placeholder="אותה סיסמה"
+						maxlength="72"
 						required
 						class="w-full rounded-xl border border-white/10 bg-[#1e293b] px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-purple-500"
 					/>
 				</label>
 				{#if mismatch}<p role="alert" class="-mt-2 text-sm text-red-400">הסיסמאות עדיין לא זהות</p>{/if}
 
-				{#if form?.error}
-					<div role="alert" class="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-center text-sm text-red-400">
-						{form.error}
-					</div>
-				{/if}
+				<FormNote id="reset-feedback" message={note} items={noteItems} class="" />
 
 				<button
 					type="submit"
-					disabled={!canSubmit}
+					disabled={loading}
 					class="w-full rounded-2xl bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-500 hover:to-purple-500 px-4 py-3.5 font-bold text-white transition disabled:cursor-not-allowed disabled:opacity-50"
 				>
 					{loading ? 'שומר…' : 'שמירת הסיסמה והתחברות'}

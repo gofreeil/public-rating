@@ -21,11 +21,12 @@ export const load: PageServerLoad = async (event) => {
 export const actions: Actions = {
     default: async (event) => {
         const form = await event.request.formData();
-        const name = String(form.get('name') ?? '').trim();
+        // אורכים כמו ב-maxlength של הטופס: טקסט ארוך מדי (הדבקה, בלי JS) מקוצר ונשמר, לא נדחה
+        const name = String(form.get('name') ?? '').trim().slice(0, 80);
         const groupKey = String(form.get('group') ?? '');
-        const position = String(form.get('position') ?? '').trim();
-        const org = String(form.get('org') ?? '').trim();
-        const bio = String(form.get('bio') ?? '').trim();
+        const position = String(form.get('position') ?? '').trim().slice(0, 60);
+        const org = String(form.get('org') ?? '').trim().slice(0, 60);
+        const bio = String(form.get('bio') ?? '').trim().slice(0, 600);
 
         const values = { name, group: groupKey, position, org, bio };
 
@@ -61,8 +62,14 @@ export const actions: Actions = {
                 { approved: false, suggestedBy: session.user.id },
             );
             return { success: true, group: group.key };
-        } catch {
-            return fail(500, { error: 'שגיאה בשליחת ההצעה — נסו שוב בעוד רגע', values });
+        } catch (e) {
+            // לא בולעים בשקט: מה נכשל + סיכום מה נשלח (אורכים בלבד, בלי תוכן אישי)
+            console.error(
+                '[suggest] createOfficial failed:',
+                e instanceof Error ? e.message.slice(0, 300) : e,
+                `| group=${group.key} name=${name.length} position=${position.length} org=${org.length} bio=${bio.length}`,
+            );
+            return fail(500, { error: 'שגיאה בשליחת ההצעה — מה שהקלדתם נשאר, נסו שוב בעוד רגע', values });
         }
     },
 };

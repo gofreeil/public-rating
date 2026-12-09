@@ -4,6 +4,8 @@
     import { CRITERIA } from '$lib/rating/criteria';
     import type { PublicComment, PublicReview } from '$lib/rating/types';
     import { absDate, isoDate, relDate } from '$lib/rating/time';
+    import FormNote from '$lib/components/FormNote.svelte';
+    import { forgivingEnhance } from '$lib/formFeedback';
     import Avatar from './Avatar.svelte';
     import BotFields from './BotFields.svelte';
     import ReportDialog from './ReportDialog.svelte';
@@ -31,6 +33,39 @@
 
     let replying = $state(false);
     let submittingComment = $state(false);
+
+    // כפתורי הפעולה בכרטיס (מועיל / מחיקת דירוג / מחיקת תגובה): כשל (שרת / רשת) מוצג בכרטיס
+    // עצמו, ליד הכפתורים — לא בראש הדף. כשל לא קורא ל-update() (ראו $lib/formFeedback).
+    let actionNote = $state('');
+    let actionBusy = $state(false);
+    const actionEnhance = (confirmText?: string) =>
+        forgivingEnhance({
+            feedbackId: () => `review-note-${review.id}`,
+            confirmText,
+            setNote: (message) => (actionNote = message),
+            setBusy: (busy) => (actionBusy = busy),
+            isBusy: () => actionBusy,
+        });
+    const helpfulEnhance = actionEnhance();
+    const deleteReviewEnhance = actionEnhance('למחוק את הדירוג הזה לצמיתות?');
+    const deleteCommentEnhance = actionEnhance('למחוק את התגובה?');
+
+    // טופס התגובה: שדה חובה + משוב ליד הכפתור
+    let commentNote = $state('');
+    let commentItems = $state<string[]>([]);
+    const commentEnhance = forgivingEnhance({
+        feedbackId: () => `review-comment-note-${review.id}`,
+        labels: { comment_text: 'תגובה' },
+        setNote: (message, items = []) => {
+            commentNote = message;
+            commentItems = items;
+        },
+        setBusy: (busy) => (submittingComment = busy),
+        isBusy: () => submittingComment,
+        onSuccess: () => {
+            replying = false;
+        },
+    });
 
     const displayName = $derived(review.anonymous ? 'אזרח/ית' : review.reviewer_name || 'אזרח/ית');
     const helpfulCount = $derived(review.helpfulCount);
@@ -103,7 +138,7 @@
     {/if}
 
     <div class="mt-2 flex flex-wrap items-center gap-3 border-t border-white/5 pt-2">
-        <form method="POST" action="?/helpful" use:enhance>
+        <form method="POST" action="?/helpful" use:enhance={helpfulEnhance}>
             <input type="hidden" name="review_id" value={review.id} />
             <button
                 type="submit"
@@ -134,19 +169,7 @@
         </button>
 
         {#if canDelete}
-            <form
-                method="POST"
-                action="?/delete_review"
-                use:enhance={({ cancel }) => {
-                    if (!confirm('למחוק את הדירוג הזה לצמיתות?')) {
-                        cancel();
-                        return;
-                    }
-                    return async ({ update }) => {
-                        await update();
-                    };
-                }}
-            >
+            <form method="POST" action="?/delete_review" use:enhance={deleteReviewEnhance}>
                 <input type="hidden" name="review_id" value={review.id} />
                 <button type="submit" class="text-xs text-red-400/80 transition-colors duration-150 hover:text-red-300">
                     🗑 מחיקה
@@ -169,6 +192,7 @@
             <ReportDialog targetId={review.id} targetType="review" />
         {/if}
     </div>
+    <FormNote id="review-note-{review.id}" message={actionNote} class="mt-2" />
 
     <!-- תגובות על הדירוג — תגובת חשבון הדמות מסומנת כרשמית -->
     {#if comments.length}
@@ -186,20 +210,7 @@
                             {relDate(c.created_at, now)}
                         </time>
                         {#if c.mine || isAdmin}
-                            <form
-                                method="POST"
-                                action="?/delete_comment"
-                                class="mr-auto"
-                                use:enhance={({ cancel }) => {
-                                    if (!confirm('למחוק את התגובה?')) {
-                                        cancel();
-                                        return;
-                                    }
-                                    return async ({ update }) => {
-                                        await update();
-                                    };
-                                }}
-                            >
+                            <form method="POST" action="?/delete_comment" class="mr-auto" use:enhance={deleteCommentEnhance}>
                                 <input type="hidden" name="comment_id" value={c.id} />
                                 <button type="submit" class="text-[11px] text-red-400/80 transition-colors duration-150 hover:text-red-300">🗑</button>
                             </form>
@@ -217,14 +228,8 @@
             method="POST"
             action="?/comment"
             class="relative mt-2 flex flex-col gap-2"
-            use:enhance={() => {
-                submittingComment = true;
-                return async ({ result, update }) => {
-                    submittingComment = false;
-                    if (result.type === 'success') replying = false;
-                    await update();
-                };
-            }}
+            novalidate
+            use:enhance={commentEnhance}
         >
             <BotFields />
             <input type="hidden" name="review_id" value={review.id} />
@@ -238,6 +243,7 @@
                     : 'תגובה עניינית ומכבדת — בלי לשון הרע…'}
                 class="w-full resize-y rounded-xl border border-white/10 bg-slate-800/80 px-3 py-2 text-sm text-white placeholder-gray-500 focus:border-blue-400/50 focus:outline-none"
             ></textarea>
+            <FormNote id="review-comment-note-{review.id}" message={commentNote} items={commentItems} class="" />
             <div class="flex flex-wrap items-center gap-3">
                 <button
                     type="submit"
