@@ -1,9 +1,10 @@
-import { withGuestView } from '$lib/server/viewAs';
 import { handle as authHandle } from './auth';
 import { shareSessionHandle } from '$lib/server/sharedSession';
 import { ssoAutoAdopt } from '$lib/server/ssoAdopt';
+import { LEGACY_VIEW_COOKIES, VIEW_AS_COOKIE, parseViewAs, setViewAs } from '$lib/server/viewAs';
+import { displayName, resolveViewAsTarget, sessionFor } from '$lib/server/viewAsAuth';
 import { sequence } from '@sveltejs/kit/hooks';
-import type { Handle } from '@sveltejs/kit';
+import { json, type Handle } from '@sveltejs/kit';
 
 /**
  * אחרי auth - אם המשתמש מחובר ויש לו strapiJwt בסשן אך אין cookie,
@@ -13,8 +14,9 @@ import type { Handle } from '@sveltejs/kit';
 /** בדיקת חסימה - אם המשתמש banned מפנים לדף חסימה */
 const checkBanned: Handle = async ({ event, resolve }) => {
     // לא חוסם את דף החסימה עצמו, login, ו-API של auth
+    // (וגם לא /api/view-as: מנהל/ת שצופה בשם משתמש/ת חסום/ה חוזר/ת משם לחשבון שלו/ה)
     const path = event.url.pathname;
-    if (path === '/banned' || path.startsWith('/api/auth') || path === '/login') {
+    if (path === '/banned' || path.startsWith('/api/auth') || path === '/login' || path === '/api/view-as') {
         return resolve(event);
     }
     try {
@@ -78,6 +80,83 @@ const skipAuthWhenAnonymous: Handle = async ({ event, resolve }) => {
     return resolve(event);
 };
 
+/** בקשות שמותרות גם בצפייה בשם אדם אחר: החלפה/חזרה, והתחברות/התנתקות של Auth.js */
+const VIEW_AS_OPEN_PATH = /^\/(?:api\/view-as|auth)(?:\/|$)/;
+const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+/** תשובה לבקשת שינוי בזמן צפייה: הסבר ברור, בפורמט שהמסך ששלח אותה יודע להציג */
+function readOnlyResponse(request: Request, name: string): Response {
+    const message = `👁️ זו צפייה בשם ${name}, לקריאה בלבד: שום שינוי לא נשמר ושום דבר לא נשלח בשמו/ה. כדי לפעול — "חזרה" בפס שבפינת המסך.`;
+    // form action של SvelteKit (use:enhance) — failure, כדי שהטופס יציג את ההודעה (המפתח error)
+    if (request.headers.get('x-sveltekit-action') === 'true') {
+        return json({ type: 'failure', status: 403, data: JSON.stringify([{ error: 1, message: 1 }, message]) });
+    }
+    const accept = request.headers.get('accept') ?? '';
+    if (accept.includes('text/html') && !accept.includes('application/json')) {
+        const safe = message.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+        return new Response(`<!doctype html><meta charset="utf-8"><body dir="rtl" style="font-family:sans-serif;padding:2em"><p>${safe}</p><p><a href="javascript:history.back()">← חזרה</a></p>`, {
+            status: 403,
+            headers: { 'content-type': 'text/html; charset=utf-8' },
+        });
+    }
+    return json({ success: false, ok: false, error: message, message }, { status: 403 });
+}
+
+/**
+ * "התחבר כ…" (viewAs.ts), לפני Auth.js: מוחקים את עוגיית המסכה הישנה, ומבטלים את הצפייה
+ * בהתנתקות (POST /auth/signout) ואת מצב האורח בכניסה להתחברות (/login, /auth/*).
+ * כאן ולא ב-viewAsHandle, כי Auth.js עונה בעצמו על /auth/signin|callback|signout.
+ */
+const viewAsPreAuth: Handle = async ({ event, resolve }) => {
+    const { cookies, url, request } = event;
+    for (const old of LEGACY_VIEW_COOKIES) if (cookies.get(old) !== undefined) cookies.delete(old, { path: '/' });
+    const choice = parseViewAs(cookies.get(VIEW_AS_COOKIE));
+    if (choice) {
+        const path = url.pathname;
+        const signOut = request.method === 'POST' && path === '/auth/signout';
+        const signIn = choice.guest && (path === '/login' || path.startsWith('/auth/'));
+        if (signOut || signIn) setViewAs(cookies, null);
+    }
+    return resolve(event);
+};
+
+/**
+ * "התחבר כ…" (viewAs.ts): מחליפים את הסשן עצמו, ולכן כל דף ו-API רואים את האדם הנבחר בדיוק כמו
+ * שהוא/היא — בלי קוד מיוחד בדפים. אורח = אין סשן. בשם אדם אחר — קריאה בלבד: בקשות שינוי נעצרות כאן.
+ * העוגייה לבדה לא נותנת כלום: ההרשאה נבדקת בכל בקשה מול הסשן האמיתי (viewAsAuth.ts).
+ */
+const viewAsHandle: Handle = async ({ event, resolve }) => {
+    const { cookies } = event;
+    const choice = parseViewAs(cookies.get(VIEW_AS_COOKIE));
+    if (!choice) return resolve(event);
+
+    const realAuth = event.locals.auth;
+    event.locals.realAuth = realAuth;
+
+    if (choice.guest) {
+        event.locals.auth = async () => null;
+        event.locals.viewAs = { guest: true, id: '', name: '' };
+        return resolve(event);
+    }
+
+    let real = null;
+    try { real = await realAuth(); } catch { /* סשן לא קריא */ }
+    const target = await resolveViewAsTarget(real, choice.id).catch(() => null);
+    if (!real || !target) {
+        setViewAs(cookies, null);
+        return resolve(event);
+    }
+    const name = displayName(target);
+    event.locals.viewAs = { guest: false, id: target.id, name };
+    if (!READ_METHODS.has(event.request.method) && !VIEW_AS_OPEN_PATH.test(event.url.pathname)) {
+        console.info(`[view-as] read-only: blocked ${event.request.method} ${event.url.pathname}`);
+        return readOnlyResponse(event.request, name);
+    }
+    const session = sessionFor(target, real.expires);
+    event.locals.auth = async () => session;
+    return resolve(event);
+};
+
 /**
  * עוטפים את ה-handle של Auth ב-try/catch.
  * אם ה-JWT קיים בעוגייה אבל לא תקין (למשל AUTH_SECRET שונה),
@@ -99,11 +178,11 @@ const appHandle: Handle = async ({ event, resolve }) => {
         return await resolve(event);
     }
     try {
-        return await sequence(ssoAutoAdopt, authHandle, skipAuthWhenAnonymous, shareSessionHandle, checkBanned, setStrApiCookie)({ event, resolve });
+        return await sequence(viewAsPreAuth, ssoAutoAdopt, authHandle, skipAuthWhenAnonymous, viewAsHandle, shareSessionHandle, checkBanned, setStrApiCookie)({ event, resolve });
     } catch (err) {
         console.warn('[hooks] auth handle threw - continuing anonymously:', err);
         return await resolve(event);
     }
 };
 
-export const handle: Handle = withGuestView(appHandle);
+export const handle: Handle = appHandle;

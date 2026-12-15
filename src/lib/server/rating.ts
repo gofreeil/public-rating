@@ -505,6 +505,19 @@ export async function getOfficialOwnerUserId(officialId: string): Promise<string
     }
 }
 
+/**
+ * חשבונות הדמויות המדורגות (extra_fields.official_user_id) — לרשימת "התחבר כ…" של המנהלים
+ * (viewAsPeople.ts). שרת בלבד, כמו getOfficialOwnerUserId.
+ */
+export async function listOfficialAccounts(): Promise<{ userId: string; officialName: string }[]> {
+    const out: { userId: string; officialName: string }[] = [];
+    for (const item of await fetchByCategory(OFFICIAL_CATEGORY)) {
+        const v = ef(item).official_user_id;
+        if (typeof v === 'string' && v.trim()) out.push({ userId: v.trim(), officialName: item.label ?? '' });
+    }
+    return out;
+}
+
 // ============================================================
 // ---- כתיבה ----
 // ============================================================

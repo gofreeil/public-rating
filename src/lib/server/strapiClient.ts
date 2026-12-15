@@ -3,6 +3,8 @@
 // כל הבקשות לבאקאנד עוברות דרך כאן
 // ============================================================
 
+import { isViewingAsOther } from './viewAs';
+
 const STRAPI_URL   = process.env.STRAPI_URL   ?? 'http://localhost:1337';
 
 function getHeaders(jwt?: string): HeadersInit {
@@ -86,7 +88,21 @@ export function strapiErrorMessage(e: unknown): string {
     }
 }
 
+/** "התחבר כ…" (viewAs.ts) — צפייה בשם אדם אחר לקריאה בלבד: שום כתיבה לא יוצאת בשמו/ה */
+export class ViewAsReadOnlyError extends Error {
+    constructor(method: string, path: string) {
+        super(`[view-as] read-only: ${method} ${path} not sent`);
+    }
+}
+
+function blockWhileViewing(method: string, path: string): void {
+    if (!isViewingAsOther()) return;
+    console.info(`[view-as] read-only: skipped ${method} ${path}`);
+    throw new ViewAsReadOnlyError(method, path);
+}
+
 async function sendWrite(method: 'POST' | 'PUT', path: string, body: unknown, jwt?: string): Promise<Response> {
+    blockWhileViewing(method, path);
     const attempt = () =>
         fetch(STRAPI_URL + path, { method, headers: getHeaders(jwt), body: JSON.stringify(body) });
 
@@ -134,6 +150,7 @@ export async function strapiPut<T = unknown>(path: string, body: unknown, jwt?: 
 /** מחיקה לצמיתות — רק למסלולים מפורשים (מחיקה מהאשפה בפאנל הניהול);
  *  כל השאר באתר עובד בהסרה רכה (status1=deleted) */
 export async function strapiDelete(path: string, jwt?: string): Promise<void> {
+    blockWhileViewing('DELETE', path);
     const res = await fetch(STRAPI_URL + path, {
         method:  'DELETE',
         headers: getHeaders(jwt),

@@ -44,6 +44,21 @@
 	function handleShowAuth() {
 		goto(`/login?redirect=${encodeURIComponent(page.url.pathname)}`);
 	}
+
+	// "התחבר כ…" (ViewAsUser.svelte): בזמן צפייה הפס הצף מציע "חזרה", ולכן התפריט המהיר לא מציע החלפה
+	let viewing = $state(false);
+	$effect(() => {
+		viewing = /(?:^|;\s*)view_as_on=/.test(document.cookie);
+	});
+	async function viewAsGuest() {
+		const res = await fetch('/api/view-as', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ mode: 'guest' })
+		}).catch(() => null);
+		if (!res?.ok) return alert('לא הצלחנו לעבור לתצוגת אורח — בדקו את החיבור ונסו שוב');
+		location.href = '/';
+	}
 </script>
 
 <svelte:head>
@@ -70,11 +85,11 @@
 <MobileAdsDrawer currentUser={currentUser} layoutUser={data.layoutUser} />
 <MobileAdPopup />
 <div class="min-h-screen flex flex-col bg-[#0f172a]">
-	<!-- מתג "כניסה כמשתמש רגיל" למנהלים (צף בפינה) -->
+	<!-- "התחבר כ…" למנהלים (פס צף בפינה): השרת מחליף את הסשן עצמו, כאן רק הבחירה והחזרה -->
 	<ViewAsUser admin={!!data.adminRole} />
 <ProfileQuickMenu selector='header a[href^="/my-ratings"]'
-	items={data.session?.user ? [{ href: '/my-ratings', icon: '⭐', label: 'הדירוגים שלי' }, { href: '/top-rated', icon: '🏆', label: 'המדורגים ביותר' }, { href: '/suggest', icon: '➕', label: 'הצעה להוספה' }, { href: '/search', icon: '🔍', label: 'חיפוש' }] : []}
-	adminItems={[{ href: '/my-ratings#admin', icon: '🛡️', label: 'ניהול' }]} userToggle={{ guest: true, admin: !!data.adminRole, superAdmin: data.adminRole === 'super_admin' }}
+	items={data.session?.user ? [{ href: '/my-ratings', icon: '⭐', label: 'הדירוגים שלי' }, { href: '/top-rated', icon: '🏆', label: 'המדורגים ביותר' }, { href: '/suggest', icon: '➕', label: 'הצעה להוספה' }, { href: '/search', icon: '🔍', label: 'חיפוש' }, ...(data.adminRole ? [{ href: '/my-ratings#admin', icon: '🛡️', label: 'ניהול' }] : [])] : []}
+	views={data.adminRole && !viewing ? [{ icon: '👥', label: 'התחבר כ…', pick: () => dispatchEvent(new Event('view-as:open')) }, { icon: '👻', label: 'הכנס כאורח', pick: viewAsGuest }] : []}
 />
 	<Header
 		currentUser={currentUser}
