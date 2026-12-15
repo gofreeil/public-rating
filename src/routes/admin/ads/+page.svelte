@@ -700,7 +700,14 @@
                             </label>
                         {/if}
 
-                        {#if ad.mainImage}
+                        {#if ad.mainImage && ad.adStyle?.readyMade}
+                            <!-- פרסומת מוכנה: כל התמונה נראית (contain), כמו באתר -->
+                            <div class="relative overflow-hidden w-full md:w-40 h-32 md:h-40 rounded-xl border border-white/10 flex-shrink-0 bg-gray-900">
+                                <img src={ad.mainImage} alt={ad.title} class="w-full h-full object-contain" />
+                                <span class="absolute right-1 bottom-1 rounded bg-black/70 px-1.5 py-0.5 text-[10px] font-bold text-amber-300"
+                                      title="המפרסם העלה פרסומת גמורה משלו, והיא מוצגת כמו שהיא, בלי כותרת וסלוגן מעליה">פרסומת מוכנה</span>
+                            </div>
+                        {:else if ad.mainImage}
                             <!-- אותו מיקום/זום שהמפרסם קבע בבילדר - המנהל מאשר את מה שבאמת יוצג -->
                             <div class="relative overflow-hidden w-full md:w-40 h-32 md:h-40 rounded-xl border border-white/10 flex-shrink-0">
                                 <img src={ad.mainImage} alt={ad.title}
@@ -708,7 +715,15 @@
                                      use:adImgFit={parseAdImageFit(ad.mainImageFit)} />
                             </div>
                         {/if}
-                        {#if ad.mobileImage}
+                        {#if ad.mobileImage && ad.adStyle?.readyMade}
+                            <!-- הקובץ לנייד של פרסומת מוכנה (ריבוע), כולו -->
+                            <div class="relative flex-shrink-0 w-full md:w-24 h-32 md:h-40">
+                                <div class="relative overflow-hidden h-full w-24 mx-auto md:mx-0 rounded-xl border border-sky-400/30 bg-gray-900">
+                                    <img src={ad.mobileImage} alt="{ad.title} - נייד" class="w-full h-full object-contain" />
+                                </div>
+                                <span class="absolute bottom-1 right-1 rounded bg-black/70 px-1 text-[9px] font-black text-sky-300">📱 נייד</span>
+                            </div>
+                        {:else if ad.mobileImage}
                             <!-- התמונה הייעודית לפופ-אפ בנייד (אם הוגדרה) - באותו מיקום/זום שנבחר לה -->
                             <div class="relative flex-shrink-0 w-full md:w-24 h-32 md:h-40">
                                 <div class="relative overflow-hidden h-full w-24 mx-auto md:mx-0 rounded-xl border border-sky-400/30">

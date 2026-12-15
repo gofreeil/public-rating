@@ -57,6 +57,29 @@
     const cornerSide = $derived(logoCornerSide(st, Boolean(ad.logo)));
 </script>
 
+{#if st.readyMade}
+<!-- פרסומת מוכנה: התמונה שהמפרסם עיצב בעצמו, כמו שהיא. 3:10 = ‏144×480,
+     המידות שהבילדר מבקש (READY_MADE_DESKTOP). contain: קובץ ביחס אחר מקבל
+     פסים כהים ולא נחתך לו הטקסט. בלי רצועה, כותרת, סלוגן, לוגו וריחוף. -->
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<svelte:element
+    this={href ? 'a' : 'div'}
+    {href}
+    {onclick}
+    aria-label={href ? ad.title : undefined}
+    class="relative block aspect-[3/10] w-full overflow-hidden rounded-lg bg-gray-900 shadow-lg {still ? '' : 'transition-transform hover:scale-105'}"
+>
+    {#if ad.mainImage}
+        <img
+            src={ad.mainImage}
+            alt={ad.title}
+            loading="lazy"
+            decoding="async"
+            class="h-full w-full object-contain"
+        />
+    {/if}
+</svelte:element>
+{:else}
 <!-- onclick מגיע רק יחד עם href, כלומר על <a> (ספירת הקליק בטור) -->
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <svelte:element
@@ -143,6 +166,7 @@
         </div>
     {/if}
 </svelte:element>
+{/if}
 
 <style>
     /* הריחוף - group-hover של קהילה בשכונה, ב-CSS מפורש. אותו משך (1500ms)

@@ -88,6 +88,8 @@
     let lpSize      = $state<number | null>(null);
     let adStyleFromDraft = $state<AdStyle>({ ...DEFAULT_AD_STYLE });
     const lpStyle   = $derived<AdStyle>({ ...adStyleFromDraft, lpLogoAlign: lpAlign, lpLogoBg: lpBg, lpLogoSize: lpSize });
+    // פרסומת מוכנה (תמונה גמורה מהמפרסם) — אין סלוגן וטקסט בריחוף לדרוש
+    const readyMade = $derived(adStyleFromDraft.readyMade === true);
 
     // ===== Drag state =====
     let isDraggingLandingImage = $state(false);
@@ -349,6 +351,8 @@
                     mobTitleX: d.mobTitleX, mobTitleY: d.mobTitleY,
                     mobSubX:   d.mobSubX,   mobSubY:   d.mobSubY,
                     mobCtaX:   d.mobCtaX,   mobCtaY:   d.mobCtaY,
+                    // פרסומת מוכנה (תמונה גמורה מהמפרסם) — מוצגת כמו שהיא
+                    readyMade: d.readyMade,
                 }) ?? { ...DEFAULT_AD_STYLE };
             }
         } catch {}
@@ -1037,10 +1041,12 @@
             </p>
 
             <ul class="checklist">
-                <li class:done={!!adImage}><span>{adImage ? "✅" : "⬜"}</span> {$_("advertise.b_main_image_alt")}</li>
-                <li class:done={!!adTitle}><span>{adTitle ? "✅" : "⬜"}</span> {$_("advertise.b_s3_title")}</li>
-                <li class:done={!!adSubtitle}><span>{adSubtitle ? "✅" : "⬜"}</span> {$_("advertise.cl_subtitle")}</li>
-                <li class:done={!!hoverText}><span>{hoverText ? "✅" : "⬜"}</span> {$_("advertise.cl_hover")}</li>
+                <li class:done={!!adImage}><span>{adImage ? "✅" : "⬜"}</span> {readyMade ? $_("advertise.rm_cl_ad") : $_("advertise.b_main_image_alt")}</li>
+                <li class:done={!!adTitle}><span>{adTitle ? "✅" : "⬜"}</span> {readyMade ? $_("advertise.rm_missing_title") : $_("advertise.b_s3_title")}</li>
+                {#if !readyMade}
+                    <li class:done={!!adSubtitle}><span>{adSubtitle ? "✅" : "⬜"}</span> {$_("advertise.cl_subtitle")}</li>
+                    <li class:done={!!hoverText}><span>{hoverText ? "✅" : "⬜"}</span> {$_("advertise.cl_hover")}</li>
+                {/if}
                 <li class:done={!!(phone || website)}><span>{(phone || website) ? "✅" : "⬜"}</span> {$_("advertise.cl_channel")}</li>
                 <li class:done={products.length > 0}><span>{products.length > 0 ? "✅" : "⬜"}</span> {$_("advertise.cl_products", { values: { n: products.length } })}</li>
                 <li class:done={!!uniqueness}><span>{uniqueness ? "✅" : "⬜"}</span> {$_("advertise.cl_unique")}</li>
