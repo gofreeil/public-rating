@@ -3,7 +3,7 @@
 // כל הבקשות לבאקאנד עוברות דרך כאן
 // ============================================================
 
-import { isViewingAsOther } from './viewAs';
+import { isViewing } from './viewAs';
 
 const STRAPI_URL   = process.env.STRAPI_URL   ?? 'http://localhost:1337';
 
@@ -88,7 +88,7 @@ export function strapiErrorMessage(e: unknown): string {
     }
 }
 
-/** "התחבר כ…" (viewAs.ts) — צפייה בשם אדם אחר לקריאה בלבד: שום כתיבה לא יוצאת בשמו/ה */
+/** "צפה כ…" (viewAs.ts) — צפייה כגולש מחובר או כאורח לקריאה בלבד: שום כתיבה לא יוצאת */
 export class ViewAsReadOnlyError extends Error {
     constructor(method: string, path: string) {
         super(`[view-as] read-only: ${method} ${path} not sent`);
@@ -96,7 +96,7 @@ export class ViewAsReadOnlyError extends Error {
 }
 
 function blockWhileViewing(method: string, path: string): void {
-    if (!isViewingAsOther()) return;
+    if (!isViewing()) return;
     console.info(`[view-as] read-only: skipped ${method} ${path}`);
     throw new ViewAsReadOnlyError(method, path);
 }
@@ -252,6 +252,31 @@ export async function getStrapiMe(jwt: string): Promise<StrapiUser | null> {
         if (!res.ok) return null;
         return (await res.json()) as StrapiUser;
     } catch {
+        return null;
+    }
+}
+
+/**
+ * JWT של חשבון ברשת לפי אימייל (POST /api/sso/issue-jwt עם טוקן השרת) — רק ל-"צפה כ…" (viewAsAuth.ts),
+ * לחשבון המשותף "גולש לדוגמה". הטוקן נשאר בזיכרון השרת בלבד. null = נכשל.
+ */
+export async function issueSsoJwt(email: string): Promise<{ jwt: string; userId: number } | null> {
+    try {
+        const res = await fetch(STRAPI_URL + '/api/sso/issue-jwt', {
+            method:  'POST',
+            headers: getHeaders(),
+            body:    JSON.stringify({ email }),
+        });
+        if (!res.ok) {
+            console.warn(`[strapi] issue-jwt → ${res.status}`);
+            return null;
+        }
+        const out = (await res.json()) as { jwt?: unknown; userId?: unknown };
+        return typeof out.jwt === 'string' && out.jwt && out.userId != null
+            ? { jwt: out.jwt, userId: Number(out.userId) }
+            : null;
+    } catch (e) {
+        console.warn(`[strapi] issue-jwt לא הגיע לשרת (${errText(e)})`);
         return null;
     }
 }

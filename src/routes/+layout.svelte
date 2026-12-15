@@ -45,19 +45,22 @@
 		goto(`/login?redirect=${encodeURIComponent(page.url.pathname)}`);
 	}
 
-	// "התחבר כ…" (ViewAsUser.svelte): בזמן צפייה הפס הצף מציע "חזרה", ולכן התפריט המהיר לא מציע החלפה
+	// "צפה כ…" (ViewAsUser.svelte): בזמן צפייה הפס הצף מציע "חזרה", ולכן התפריט המהיר לא מציע החלפה
 	let viewing = $state(false);
 	$effect(() => {
 		viewing = /(?:^|;\s*)view_as_on=/.test(document.cookie);
 	});
-	async function viewAsGuest() {
+	// גולש מחובר — אותו דף נטען מחדש; אורח — לדף הבית (דף אישי היה שולח להתחברות, וזו מבטלת את מצב האורח)
+	async function viewAs(mode: 'member' | 'guest') {
 		const res = await fetch('/api/view-as', {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ mode: 'guest' })
+			body: JSON.stringify({ mode })
 		}).catch(() => null);
-		if (!res?.ok) return alert('לא הצלחנו לעבור לתצוגת אורח — בדקו את החיבור ונסו שוב');
-		location.href = '/';
+		const out = await res?.json().catch(() => null);
+		if (!res?.ok || !out?.success) return alert(out?.message || 'לא הצלחנו להחליף תצוגה — בדקו את החיבור ונסו שוב');
+		if (mode === 'member') location.reload();
+		else location.href = '/';
 	}
 </script>
 
@@ -85,11 +88,11 @@
 <MobileAdsDrawer currentUser={currentUser} layoutUser={data.layoutUser} />
 <MobileAdPopup />
 <div class="min-h-screen flex flex-col bg-[#0f172a]">
-	<!-- "התחבר כ…" למנהלים (פס צף בפינה): השרת מחליף את הסשן עצמו, כאן רק הבחירה והחזרה -->
+	<!-- "צפה כ…" למנהלים (פס צף בפינה): גולש מחובר או אורח. השרת מחליף את הסשן עצמו, כאן רק הבחירה והחזרה -->
 	<ViewAsUser admin={!!data.adminRole} />
 <ProfileQuickMenu selector='header a[href^="/my-ratings"]'
 	items={data.session?.user ? [{ href: '/my-ratings', icon: '⭐', label: 'הדירוגים שלי' }, { href: '/top-rated', icon: '🏆', label: 'המדורגים ביותר' }, { href: '/suggest', icon: '➕', label: 'הצעה להוספה' }, { href: '/search', icon: '🔍', label: 'חיפוש' }, ...(data.adminRole ? [{ href: '/my-ratings#admin', icon: '🛡️', label: 'ניהול' }] : [])] : []}
-	views={data.adminRole && !viewing ? [{ icon: '👥', label: 'התחבר כ…', pick: () => dispatchEvent(new Event('view-as:open')) }, { icon: '👻', label: 'הכנס כאורח', pick: viewAsGuest }] : []}
+	views={data.adminRole && !viewing ? [{ icon: '👤', label: 'צפה כגולש מחובר', pick: () => viewAs('member') }, { icon: '👻', label: 'הכנס כאורח', pick: () => viewAs('guest') }] : []}
 />
 	<Header
 		currentUser={currentUser}

@@ -431,12 +431,6 @@ export async function getUserById(id: string, jwt?: string): Promise<DbUser | un
     return u ? mapStrapiUser(u) : undefined;
 }
 
-/** משתמשים לפי מסנני Strapi גולמיים (טוקן השרת) — לרשימות "התחבר כ…" (viewAsPeople.ts) */
-export async function queryUsers(params: Record<string, string>): Promise<DbUser[]> {
-    const res = await strapiGet<{ data: StrapiCommunityUser[] }>('/api/community-users', params);
-    return (res.data ?? []).map(mapStrapiUser);
-}
-
 /** חשבון ברשת (users-permissions של ה-Strapi המשותף) — מה שההתחברות ב-SSO רואה (/users/me) */
 export interface NetworkUser {
     id: number;
@@ -451,7 +445,7 @@ export interface NetworkUser {
 
 const NETWORK_USER_FIELDS = ['username', 'email', 'phone', 'city', 'nickname', 'avatar_url', 'blocked'];
 
-/** חשבונות ברשת לפי מסננים (טוקן השרת). /api/users מדפדף ב-start/limit שטוחים, לא pagination[...] */
+/** חשבונות ברשת לפי מסננים (טוקן השרת) — לחשבון "גולש לדוגמה" של "צפה כ…" (viewAsAuth.ts) */
 export async function findNetworkUsers(params: Record<string, string>): Promise<NetworkUser[]> {
     const all: Record<string, string> = { ...params };
     NETWORK_USER_FIELDS.forEach((f, i) => (all[`fields[${i}]`] = f));
