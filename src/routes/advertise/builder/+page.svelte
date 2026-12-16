@@ -290,6 +290,8 @@
         if (small) parts.push($_('advertise.rm_too_small'));
         return $_('advertise.rm_dims_note', { values: { w: d.w, h: d.h, want: `${want.w}×${want.h}`, why: parts.join(" ") } });
     }
+    // לפני rmMissing: שימוש ב-title לפני ההגדרה שלו מפיל את הדף בשרת (500)
+    let title           = $state<string>("");
     // פרסומת מוכנה: הטקסט כבר בתוך התמונה, נדרשים רק הקובץ ושם לזיהוי
     let rmMissing = $derived.by(() => {
         const out: string[] = [];
@@ -300,7 +302,6 @@
     // מה שמוצג בפועל בתצוגת הנייד - התמונה הייעודית אם הועלתה, אחרת הראשית
     let previewMobileImage = $derived(mobileImage || mainImage);
     let previewMobileFit   = $derived(mobileImage ? mobileImageFit : mainImageFit);
-    let title           = $state<string>("");
     let titleColor      = $state<string>("#ffffff");
     let titleFontSize   = $state<number>(1.15);
     // לוגו בדף הנחיתה (נקבע בעמוד הנחיתה) - נשמר בטיוטה כדי שלא יתאפס בעריכה
