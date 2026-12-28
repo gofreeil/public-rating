@@ -56,6 +56,9 @@
         {/if}
     </header>
 
+    <!-- התראות לטלפון במכשיר הזה (push-client.js) -->
+    <gf-push></gf-push>
+
     <!-- פאנל הניהול חי כאן ולא ככפתור נפרד בהדר (כמו בגמ"ח הארצי);
          id="admin" הוא העוגן לקישור הישיר /my-ratings#admin -->
     {#if data.admin}
