@@ -29,6 +29,7 @@
 		name="description"
 		content="תנאי השימוש, מדיניות הפרטיות והצהרת הנגישות של פלטפורמת הדירוג הציבורי — כללי פרסום, אחריות על תוכן גולשים ונוהל דיווח והסרה."
 	/>
+	<link rel="canonical" href="https://rating.gofreeil.com/legal" />
 </svelte:head>
 
 <div class="min-h-screen py-10 px-4 page-bg" dir="rtl">
